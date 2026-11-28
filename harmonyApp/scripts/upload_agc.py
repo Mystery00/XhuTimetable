@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
+import ssl
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,13 +42,34 @@ def sha256_file(file_path: Path) -> str:
 
 
 class CasePreservingRequest(urllib.request.Request):
-    """保留原始 HTTP Header 大小写，避免 urllib.request.Request 将 client_id 改写为 Client_id。"""
+    """保留原始 HTTP Header 大小写，同时保持 urllib 内部按大小写不敏感查询（避免注入重复头或 chunked）。"""
 
     def add_header(self, key: str, val: str) -> None:
         self._set_case_preserving(self.headers, key, val)
 
     def add_unredirected_header(self, key: str, val: str) -> None:
         self._set_case_preserving(self.unredirected_hdrs, key, val)
+
+    def has_header(self, header_name: str) -> bool:
+        target = header_name.lower()
+        return any(k.lower() == target for k in self.headers) or any(
+            k.lower() == target for k in self.unredirected_hdrs
+        )
+
+    def get_header(self, header_name: str, default: str | None = None) -> str | None:
+        target = header_name.lower()
+        for store in (self.headers, self.unredirected_hdrs):
+            for k, v in store.items():
+                if k.lower() == target:
+                    return v
+        return default
+
+    def remove_header(self, header_name: str) -> None:
+        target = header_name.lower()
+        for store in (self.headers, self.unredirected_hdrs):
+            for k in list(store.keys()):
+                if k.lower() == target:
+                    del store[k]
 
     @staticmethod
     def _set_case_preserving(store: dict[str, str], key: str, val: str) -> None:
@@ -144,23 +168,55 @@ def upload_binary_to_obs(
     headers: dict[str, str],
     file_path: Path,
     method: str = "PUT",
+    max_attempts: int = 3,
 ) -> None:
-    req_headers = build_obs_request_headers(headers, file_path.stat().st_size)
-    with file_path.open("rb") as stream:
-        request = CasePreservingRequest(
-            upload_url,
-            data=stream,
-            headers=req_headers,
-            method=method.upper(),
-        )
+    file_size = file_path.stat().st_size
+    req_headers = build_obs_request_headers(headers, file_size)
+    parsed = urllib.parse.urlsplit(upload_url)
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+    has_host = any(k.lower() == "host" for k in req_headers)
+
+    last_error: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        conn: http.client.HTTPConnection | None = None
         try:
-            with urllib.request.urlopen(request, timeout=600) as response:
-                if response.status not in (200, 201, 204):
-                    body = response.read().decode("utf-8", errors="replace")
-                    raise RuntimeError(f"OBS 上传返回异常状态码 {response.status}: {body}")
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"OBS 上传失败 HTTP {exc.code}: {body}") from exc
+            if parsed.scheme.lower() == "https":
+                conn = http.client.HTTPSConnection(
+                    parsed.hostname,
+                    parsed.port,
+                    timeout=600,
+                    context=ssl.create_default_context(),
+                )
+            else:
+                conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=600)
+
+            conn.putrequest(method.upper(), target, skip_host=has_host, skip_accept_encoding=True)
+            for k, v in req_headers.items():
+                conn.putheader(k, v)
+            conn.endheaders()
+
+            with file_path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    conn.send(chunk)
+
+            response = conn.getresponse()
+            body = response.read().decode("utf-8", errors="replace")
+            if response.status not in (200, 201, 204):
+                raise RuntimeError(f"OBS 上传失败 HTTP {response.status}: {body or response.reason}")
+            return
+        except (ssl.SSLError, http.client.HTTPException, OSError) as exc:
+            last_error = exc
+            if attempt >= max_attempts:
+                break
+            print(f"OBS 上传第 {attempt} 次遇到网络异常({exc})，3 秒后重试...", file=sys.stderr)
+            time.sleep(3)
+        finally:
+            if conn is not None:
+                conn.close()
+
+    raise RuntimeError(f"OBS 上传失败（已重试 {max_attempts} 次）: {last_error}") from last_error
 
 
 def update_app_package_info(

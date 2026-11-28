@@ -119,6 +119,7 @@ class UploadAgcTests(unittest.TestCase):
                 "Authorization": "Bearer tok",
                 "client_id": "cid-1",
                 "Content-Type": "application/json",
+                "Content-Length": "123",
             },
             method="GET",
         )
@@ -127,6 +128,9 @@ class UploadAgcTests(unittest.TestCase):
         self.assertNotIn("Client_id", items)
         self.assertEqual(items.get("Content-Type"), "application/json")
         self.assertNotIn("Content-type", items)
+        self.assertTrue(req.has_header("content-length"))
+        self.assertTrue(req.has_header("Content-length"))
+        self.assertEqual(req.get_header("content-type"), "application/json")
 
     def test_missing_object_id_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
