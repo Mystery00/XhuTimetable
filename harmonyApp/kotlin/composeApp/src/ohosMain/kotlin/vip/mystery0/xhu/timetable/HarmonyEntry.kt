@@ -62,3 +62,9 @@ fun disposeHarmony() = NativeCore.dispose()
 fun updateNetworkState(connected: Boolean) {
     OhosPlatform.networkConnected = connected
 }
+
+// Linux 预编译版 Kotlin/Native (ohosArm64) 在 .data 中会强引用未定义的 __gnu_objc_personality_v0；
+// 鸿蒙系统无 Objective-C 运行时，提供本地符号定义以避免真机 dlopen 重定位失败。
+@OptIn(ExperimentalNativeApi::class)
+@CName("__gnu_objc_personality_v0")
+fun gnuObjcPersonalityStub(): Int = 0

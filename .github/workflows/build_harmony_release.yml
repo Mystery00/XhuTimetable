@@ -183,6 +183,78 @@ jobs:
             echo "- SHA-256: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 校验原生库动态符号完整性
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import io, os, subprocess, tempfile, zipfile
+
+          app_path = "${{ steps.artifact.outputs.filePath }}"
+          readelf = os.path.join(os.environ["OHOS_SDK_HOME"], "native/llvm/bin/llvm-readelf")
+          sysroot = os.path.join(os.environ["OHOS_SDK_HOME"], "native/sysroot/usr/lib/aarch64-linux-ohos")
+
+          def parse_syms(path):
+              out = subprocess.check_output([readelf, "--dyn-syms", path], text=True)
+              defined, und_global = set(), set()
+              for line in out.splitlines():
+                  parts = line.split()
+                  if len(parts) < 8 or not parts[0].endswith(":"):
+                      continue
+                  bind, ndx, sym = parts[4], parts[6], parts[7].split("@")[0]
+                  if not sym:
+                      continue
+                  if ndx == "UND":
+                      if bind != "WEAK":
+                          und_global.add(sym)
+                  else:
+                      defined.add(sym)
+              return defined, und_global
+
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile(app_path) as z:
+                  hap_bytes = z.read("entry-default.hap")
+              so_files = []
+              with zipfile.ZipFile(io.BytesIO(hap_bytes)) as hz:
+                  for info in hz.infolist():
+                      if info.filename.startswith("libs/arm64-v8a/") and info.filename.endswith(".so"):
+                          so_files.append((info.filename, hz.extract(info, tmp)))
+
+              if not any(name.endswith("/libentry.so") for name, _ in so_files):
+                  raise SystemExit("缺少 libs/arm64-v8a/libentry.so")
+              if not any(name.endswith("/libkn.so") for name, _ in so_files):
+                  raise SystemExit("缺少 libs/arm64-v8a/libkn.so")
+
+              all_defined = set()
+              for _, path in so_files:
+                  d, _ = parse_syms(path)
+                  all_defined |= d
+              for fn in os.listdir(sysroot):
+                  if fn.endswith(".so"):
+                      try:
+                          d, _ = parse_syms(os.path.join(sysroot, fn))
+                          all_defined |= d
+                      except Exception:
+                          pass
+
+              errors = []
+              for name, path in so_files:
+                  _, ug = parse_syms(path)
+                  allowed = {"main"} if name.endswith("/libkn.so") else set()
+                  missing = sorted(ug - all_defined - allowed)
+                  print(f"{name}: global_und={len(ug)}, missing={missing}")
+                  if missing:
+                      errors.append(f"{name} 存在未解析强符号: {missing}")
+
+              if errors:
+                  raise SystemExit("\n".join(errors))
+          PY
+
+      - name: 上传 Workflow Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: harmony-release-app-${{ steps.version.outputs.versionName }}-${{ steps.version.outputs.versionCode }}
+          path: ${{ steps.artifact.outputs.filePath }}
+
       - name: 校验 AGC 上传脚本测试
         run: python3 -m unittest discover -s harmonyApp/scripts -p 'test_*.py'
 
@@ -202,9 +274,3 @@ jobs:
           python3 harmonyApp/scripts/upload_agc.py \
             --file "${{ steps.artifact.outputs.filePath }}" \
             --release-type "${{ inputs.agcReleaseType }}"
-
-      - name: 上传 Workflow Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: harmony-release-app-${{ steps.version.outputs.versionName }}-${{ steps.version.outputs.versionCode }}
-          path: ${{ steps.artifact.outputs.filePath }}

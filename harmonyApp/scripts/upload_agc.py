@@ -38,6 +38,24 @@ def sha256_file(file_path: Path) -> str:
     return digest.hexdigest()
 
 
+class CasePreservingRequest(urllib.request.Request):
+    """保留原始 HTTP Header 大小写，避免 urllib.request.Request 将 client_id 改写为 Client_id。"""
+
+    def add_header(self, key: str, val: str) -> None:
+        self._set_case_preserving(self.headers, key, val)
+
+    def add_unredirected_header(self, key: str, val: str) -> None:
+        self._set_case_preserving(self.unredirected_hdrs, key, val)
+
+    @staticmethod
+    def _set_case_preserving(store: dict[str, str], key: str, val: str) -> None:
+        key_lower = key.lower()
+        for existing in list(store.keys()):
+            if existing.lower() == key_lower:
+                del store[existing]
+        store[key] = val
+
+
 def http_json(
     method: str,
     url: str,
@@ -51,14 +69,15 @@ def http_json(
         data = json.dumps(payload).encode("utf-8")
         if not any(k.lower() == "content-type" for k in req_headers):
             req_headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    request = CasePreservingRequest(url, data=data, headers=req_headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"AGC HTTP {exc.code} ({method} {url}): {body}") from exc
+        detail = body or str(exc.reason)
+        raise RuntimeError(f"AGC HTTP {exc.code} ({method} {url}): {detail}") from exc
 
 
 def get_access_token(client_id: str, client_secret: str) -> str:
@@ -128,7 +147,7 @@ def upload_binary_to_obs(
 ) -> None:
     req_headers = build_obs_request_headers(headers, file_path.stat().st_size)
     with file_path.open("rb") as stream:
-        request = urllib.request.Request(
+        request = CasePreservingRequest(
             upload_url,
             data=stream,
             headers=req_headers,
@@ -201,7 +220,10 @@ def main(argv: list[str] | None = None) -> int:
     if not file_path.is_file():
         print(f"错误: 找不到待上传文件 {file_path}", file=sys.stderr)
         return 1
-    if not args.client_id or not args.client_secret or not args.app_id:
+    client_id = args.client_id.strip()
+    client_secret = args.client_secret.strip()
+    app_id = args.app_id.strip()
+    if not client_id or not client_secret or not app_id:
         print("错误: 必须提供 AGC_CLIENT_ID、AGC_CLIENT_SECRET 和 AGC_APP_ID", file=sys.stderr)
         return 1
 
@@ -209,13 +231,13 @@ def main(argv: list[str] | None = None) -> int:
     file_sha256 = sha256_file(file_path)
     print(f"准备上传 {file_path.name} ({file_size} bytes, sha256={file_sha256[:12]}...)")
 
-    token = get_access_token(args.client_id, args.client_secret)
+    token = get_access_token(client_id, client_secret)
     print("1/3 已获取 AGC access_token")
 
     obs_info = get_obs_upload_info(
         token=token,
-        client_id=args.client_id,
-        app_id=args.app_id,
+        client_id=client_id,
+        app_id=app_id,
         file_name=file_path.name,
         content_length=file_size,
         file_sha256=file_sha256,
@@ -237,8 +259,8 @@ def main(argv: list[str] | None = None) -> int:
     print("3/3 正在将安装包绑定到 AGC HarmonyOS 草稿版本...")
     update_result = update_app_package_info(
         token=token,
-        client_id=args.client_id,
-        app_id=args.app_id,
+        client_id=client_id,
+        app_id=app_id,
         file_name=file_path.name,
         object_id=object_id,
         release_type=args.release_type,

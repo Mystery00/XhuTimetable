@@ -112,6 +112,22 @@ class UploadAgcTests(unittest.TestCase):
             self.assertIn("157300001", summary_text)
             self.assertIn("CN/20261128/test.app", summary_text)
 
+    def test_case_preserving_request_keeps_client_id_and_content_type_case(self) -> None:
+        req = upload_agc.CasePreservingRequest(
+            "https://connect-api.cloud.huawei.com/api/publish/v2/upload-url/for-obs",
+            headers={
+                "Authorization": "Bearer tok",
+                "client_id": "cid-1",
+                "Content-Type": "application/json",
+            },
+            method="GET",
+        )
+        items = dict(req.header_items())
+        self.assertEqual(items.get("client_id"), "cid-1")
+        self.assertNotIn("Client_id", items)
+        self.assertEqual(items.get("Content-Type"), "application/json")
+        self.assertNotIn("Content-type", items)
+
     def test_missing_object_id_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             app_file = Path(tmp) / "test.app"
