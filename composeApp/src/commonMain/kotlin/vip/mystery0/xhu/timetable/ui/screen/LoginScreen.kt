@@ -105,7 +105,7 @@ fun LoginScreen(fromAccountManager: Boolean) {
     val passwordFocusRequester = remember { FocusRequester() }
     var usernameError by remember { mutableStateOf(false) }
     var passwordError by remember { mutableStateOf(false) }
-    var checkedPrivacy by remember { mutableStateOf(true) }
+    var checkedPrivacy by remember(fromAccountManager) { mutableStateOf(fromAccountManager) }
 
     val helpDialogState = rememberXhuDialogState()
     val loginState by viewModel.loginState.collectAsState()

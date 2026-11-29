@@ -632,7 +632,7 @@ struct Index {
         this.privacyPage()
       } else if (!this.app.loggedIn || this.route() === 'addAccount') {
         LoginContent({ client: this.client, loginLabel: this.app.loginLabel, privacyUrl: this.app.privacyUrl,
-          helpUrl: this.app.helpUrl, fromAccountManager: this.route() === 'addAccount', systemTop: this.systemTop,
+          helpUrl: this.app.helpUrl, fromAccountManager: this.app.loggedIn && this.route() === 'addAccount', systemTop: this.systemTop,
           onLoggedIn: () => { this.loggedIn(); }, onBack: () => { this.goBack(); } })
       } else if (this.routes.length > 0 && this.client !== undefined) {
         FeaturePage({ client: this.client, route: this.route(), navigationInset: this.featureNavigationInset(), onBack: () => { this.goBack(); },

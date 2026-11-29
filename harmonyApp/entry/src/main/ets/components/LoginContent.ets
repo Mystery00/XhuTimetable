@@ -17,7 +17,7 @@ export struct LoginContent {
   @Prop loginLabel: string = '';
   @Prop privacyUrl: string = '';
   @Prop helpUrl: string = '';
-  @Prop fromAccountManager: boolean = false;
+  @Prop @Watch('syncDefaultPrivacyAccepted') fromAccountManager: boolean = false;
   @Prop systemTop: number = 0;
   onLoggedIn: () => void = () => {};
   onBack: () => void = () => {};
@@ -25,7 +25,7 @@ export struct LoginContent {
   @State private password: string = '';
   @State private usernameError: boolean = false;
   @State private passwordError: boolean = false;
-  @State private accepted: boolean = true;
+  @State private accepted: boolean = false;
   @State private submitting: boolean = false;
   @State private error: string = '';
   @State private passwordVisible: boolean = false;
@@ -33,8 +33,15 @@ export struct LoginContent {
   @State private passwordFocused: boolean = false;
   private disposed: boolean = false;
 
-  aboutToAppear(): void { this.disposed = false; }
+  aboutToAppear(): void {
+    this.disposed = false;
+    this.syncDefaultPrivacyAccepted();
+  }
   aboutToDisappear(): void { this.disposed = true; this.password = ''; }
+
+  private syncDefaultPrivacyAccepted(): void {
+    this.accepted = this.fromAccountManager;
+  }
 
   private async openUrl(url: string): Promise<void> {
     if (url.length === 0 || this.client === undefined || this.disposed) return;
@@ -230,9 +237,17 @@ export struct LoginContent {
             Row({ space: 3 }) {
               Checkbox({ name: 'loginPrivacy' }).select(this.accepted).selectedColor($r('app.color.primary'))
                 .width(20).height(20).margin({ left: 8, right: 10 }).enabled(!this.submitting)
-                .onChange((value: boolean) => { this.accepted = value; }).accessibilityText('同意隐私协议')
+                .onChange((value: boolean) => {
+                  this.accepted = value;
+                  if (value && this.error === '请阅读并同意隐私协议') this.error = '';
+                }).accessibilityText('同意隐私协议')
               Text('我已阅读并同意').fontSize(12).fontColor($r('app.color.text_secondary'))
-                .onClick(() => { if (!this.submitting) this.accepted = !this.accepted; })
+                .onClick(() => {
+                  if (!this.submitting) {
+                    this.accepted = !this.accepted;
+                    if (this.accepted && this.error === '请阅读并同意隐私协议') this.error = '';
+                  }
+                })
               Text('《隐私协议》').fontSize(12).fontColor($r('app.color.primary'))
                 .decoration({ type: TextDecorationType.Underline, color: $r('app.color.primary') })
                 .onClick(() => this.openUrl(this.privacyUrl))
