@@ -9,6 +9,7 @@ import io.github.vinceglb.filekit.delete
 import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.nameWithoutExtension
 import io.github.vinceglb.filekit.parent
+import io.github.vinceglb.filekit.size
 import io.github.vinceglb.filekit.write
 import io.ktor.client.HttpClient
 import io.ktor.client.request.url
@@ -42,6 +43,28 @@ import vip.mystery0.xhu.timetable.utils.sha1
 import vip.mystery0.xhu.timetable.utils.sha256
 import kotlin.time.Clock
 
+internal fun resolveSelectedBackgroundId(
+    backgrounds: List<Background>,
+    isCustomImage: Boolean,
+    fileNameWithoutExtension: String?,
+): Long {
+    if (isCustomImage) return -1L
+    if (fileNameWithoutExtension.isNullOrBlank()) return 0L
+    return backgrounds.firstOrNull {
+        it.backgroundId > 0L && fileNameWithoutExtension == it.getHashKey()
+    }?.backgroundId ?: 0L
+}
+
+internal fun sanitizeBackgroundExtension(url: String): String {
+    val cleanUrl = url.substringBefore("?").substringBefore("#")
+    val ext = cleanUrl.substringAfterLast(".", "")
+    return if (ext.isNotBlank() && ext.length <= 8 && ext.all { it.isLetterOrDigit() }) {
+        ext.lowercase()
+    } else {
+        "jpg"
+    }
+}
+
 class BackgroundViewModel : ComposeViewModel() {
     private val fileClient: HttpClient by inject(named(HTTP_CLIENT_FILE))
 
@@ -51,34 +74,32 @@ class BackgroundViewModel : ComposeViewModel() {
     val backgroundListState: StateFlow<BackgroundListState> = _backgroundListState
 
     private val _progressState =
-        MutableStateFlow(DownloadProgressState(FileDownloadProgressState()))
+        MutableStateFlow(DownloadProgressState(FileDownloadProgressState(), finished = true))
     val progressState: StateFlow<DownloadProgressState> = _progressState
 
     fun init() {
         viewModelScope.safeLaunch(onException = networkErrorHandler { throwable ->
             logger.w("load background list failed", throwable)
-            _backgroundListState.value = BackgroundListState(
-                loading = false,
-                errorMessage = throwable.desc(),
+            _backgroundListState.value = _backgroundListState.value.replaceMessage(
+                throwable.desc()
             )
         }) {
             _progressState.value =
                 DownloadProgressState(FileDownloadProgressState(), finished = true)
-            _backgroundListState.value = BackgroundListState(loading = true)
+            _backgroundListState.value = _backgroundListState.value.loadWithList(true)
             val list = BackgroundRepo.getList()
 
             backgroundList.clear()
             backgroundList.addAll(list)
-            val (backgroundList, selectedBackgroundId) = generateList()
+            val (backgrounds, selectedBackgroundId) = generateList()
             _backgroundListState.value = BackgroundListState(
-                backgroundList = backgroundList,
+                backgroundList = backgrounds,
                 selectedBackgroundId = selectedBackgroundId,
             )
         }
     }
 
     private suspend fun generateList(): Pair<List<Background>, Long> {
-        var selectedBackgroundId = 0L
         var backgroundFile = getConfigStore { backgroundImage }
         val resultList =
             ArrayList(backgroundList.map {
@@ -93,6 +114,7 @@ class BackgroundViewModel : ComposeViewModel() {
             0,
             Background(0, 0L, imageResUri = XhuImages.defaultBackgroundImageUri)
         )
+        var isCustomImage = false
         backgroundFile?.let {
             val parent = runCatching { it.parent() }
                 .onFailure { Logger.w("get file parent failed") }
@@ -103,51 +125,45 @@ class BackgroundViewModel : ComposeViewModel() {
                     1,
                     Background(-1, -1L, thumbnailUrl = it.absolutePath())
                 )
-                selectedBackgroundId = -1L
+                isCustomImage = true
             } else if (parent == null) {
                 backgroundFile = null
             }
         }
-        if (resultList.firstOrNull { b -> b.backgroundId == selectedBackgroundId } == null) {
-            when {
-                backgroundFile == null -> {
-                    selectedBackgroundId = 0L
-                }
-
-                else -> {
-                    val fileName = backgroundFile.nameWithoutExtension
-                    selectedBackgroundId = resultList.firstOrNull {
-                        val hashKey = it.getHashKey()
-                        fileName == hashKey
-                    }?.backgroundId ?: 0L
-                }
-            }
-        }
+        val selectedBackgroundId = resolveSelectedBackgroundId(
+            backgrounds = resultList,
+            isCustomImage = isCustomImage,
+            fileNameWithoutExtension = backgroundFile?.nameWithoutExtension,
+        )
         return resultList to selectedBackgroundId
     }
 
     fun setCustomBackground(bytes: ByteArray) {
+        if (_backgroundListState.value.loading || !_progressState.value.finished) return
         viewModelScope.safeLaunch(onException = networkErrorHandler { throwable ->
             logger.w("set custom background failed", throwable)
             _backgroundListState.value = _backgroundListState.value.replaceMessage(
                 throwable.desc()
             )
         }) {
-            val cacheImageFile = PlatformFile(
-                customImageDir,
-                "background-${Clock.System.now().toEpochMilliseconds()}.jpg"
-            )
-            if (!customImageDir.exists()) {
-                customImageDir.createDirectories(true)
-            }
-            cacheImageFile.write(bytes)
             _backgroundListState.value = _backgroundListState.value.loadWithList(true)
+            val cacheImageFile = withContext(Dispatchers.IO) {
+                val file = PlatformFile(
+                    customImageDir,
+                    "background-${Clock.System.now().toEpochMilliseconds()}.jpg"
+                )
+                if (!customImageDir.exists()) {
+                    customImageDir.createDirectories(true)
+                }
+                file.write(bytes)
+                file
+            }
             clearOldCustomImage()
             setConfigStore { backgroundImage = cacheImageFile }
-            val (backgroundList, selectedBackgroundId) = generateList()
+            val (backgrounds, selectedBackgroundId) = generateList()
             _backgroundListState.value =
                 BackgroundListState(
-                    backgroundList = backgroundList,
+                    backgroundList = backgrounds,
                     selectedBackgroundId = selectedBackgroundId,
                     errorMessage = "背景图设置成功"
                 )
@@ -156,6 +172,7 @@ class BackgroundViewModel : ComposeViewModel() {
     }
 
     fun setBackground(backgroundId: Long) {
+        if (_backgroundListState.value.loading || !_progressState.value.finished) return
         viewModelScope.safeLaunch(onException = networkErrorHandler { throwable ->
             logger.w("set background failed", throwable)
             _backgroundListState.value = _backgroundListState.value.replaceMessage(
@@ -167,76 +184,85 @@ class BackgroundViewModel : ComposeViewModel() {
                     finished = true,
                 )
         }) {
-            val nowList = _backgroundListState.value.backgroundList
-            _backgroundListState.value = _backgroundListState.value.loadWithList(true)
-            val current =
-                nowList.firstOrNull { b -> b.backgroundId == _backgroundListState.value.selectedBackgroundId }
-            val selected = nowList.find { it.backgroundId == backgroundId }!!
-            if (current?.backgroundId == backgroundId) {
-                _backgroundListState.value = _backgroundListState.value.loadWithList(false)
+            val currentState = _backgroundListState.value
+            val nowList = currentState.backgroundList
+            val currentSelectedId = currentState.selectedBackgroundId
+            val selected = nowList.find { it.backgroundId == backgroundId } ?: return@safeLaunch
+            if (currentSelectedId == backgroundId || backgroundId == -1L) {
                 return@safeLaunch
             }
-            clearOldCustomImage()
-            when (backgroundId) {
-                0L -> setConfigStore { backgroundImage = null }
-                -1L -> return@safeLaunch
-                else -> {
-                    _progressState.value =
-                        DownloadProgressState(
-                            FileDownloadProgressState(),
-                            text = "正在获取下载地址..."
-                        )
-                    val url = selected.imageUrl
-                    val file = withContext(Dispatchers.Default) {
-                        val dir = PlatformFile(externalPictureDir, "background")
-                        if (!dir.exists()) {
-                            dir.createDirectories(true)
-                        }
-                        val extension = url.substringAfterLast(".")
-                        val name = buildString {
-                            append(selected.backgroundId.toString().sha1())
-                            append("-")
-                            append(selected.thumbnailUrl.md5())
-                            append("+")
-                            append(selected.resourceId)
-                        }
-                        PlatformFile(dir, "${name.sha256()}.${extension}")
+            _backgroundListState.value = currentState.loadWithList(true)
+            try {
+                when (backgroundId) {
+                    0L -> {
+                        clearOldCustomImage()
+                        setConfigStore { backgroundImage = null }
                     }
-                    withContext(Dispatchers.IO) {
-                        fileClient.downloadFileTo(
-                            saveFile = file,
-                            builder = {
-                                url(url)
-                            },
-                            progress = { progress ->
-                                val text = buildString {
-                                    append("下载进度：")
-                                    append(progress.received.formatFileSize())
-                                    append("/")
-                                    append(progress.total.formatFileSize())
-                                    append(" ")
-                                    append(progress.progress.toInt())
-                                    append("%")
-                                }
-                                _progressState.value = DownloadProgressState(progress, text = text)
-                            })
+
+                    else -> {
+                        val url = selected.imageUrl
+                        val file = withContext(Dispatchers.IO) {
+                            val dir = PlatformFile(externalPictureDir, "background")
+                            if (!dir.exists()) {
+                                dir.createDirectories(true)
+                            }
+                            val extension = sanitizeBackgroundExtension(url)
+                            PlatformFile(dir, "${selected.getHashKey()}.${extension}")
+                        }
+                        val alreadyCached = withContext(Dispatchers.IO) {
+                            runCatching { file.exists() && file.size() > 0L }.getOrDefault(false)
+                        }
+                        if (!alreadyCached) {
+                            _progressState.value =
+                                DownloadProgressState(
+                                    FileDownloadProgressState(),
+                                    text = "正在获取下载地址...",
+                                    finished = false,
+                                )
+                            withContext(Dispatchers.IO) {
+                                fileClient.downloadFileTo(
+                                    saveFile = file,
+                                    builder = {
+                                        url(url)
+                                    },
+                                    progress = { progress ->
+                                        val text = buildString {
+                                            append("下载进度：")
+                                            append(progress.received.formatFileSize())
+                                            append("/")
+                                            append(progress.total.formatFileSize())
+                                            append(" ")
+                                            append(progress.progress.toInt())
+                                            append("%")
+                                        }
+                                        _progressState.value = DownloadProgressState(
+                                            progress = progress,
+                                            text = text,
+                                            finished = false,
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        clearOldCustomImage()
+                        setConfigStore { backgroundImage = file }
                     }
-                    setConfigStore { backgroundImage = file }
-                    _progressState.value =
-                        DownloadProgressState(
-                            FileDownloadProgressState(),
-                            finished = true,
-                        )
                 }
+                val (backgrounds, selectedBackgroundId) = generateList()
+                _backgroundListState.value =
+                    BackgroundListState(
+                        backgroundList = backgrounds,
+                        selectedBackgroundId = selectedBackgroundId,
+                        errorMessage = "背景图设置成功"
+                    )
+                EventBus.post(EventType.CHANGE_MAIN_BACKGROUND)
+            } finally {
+                _progressState.value =
+                    DownloadProgressState(
+                        FileDownloadProgressState(),
+                        finished = true,
+                    )
             }
-            val (backgroundList, selectedBackgroundId) = generateList()
-            _backgroundListState.value =
-                BackgroundListState(
-                    backgroundList = backgroundList,
-                    selectedBackgroundId = selectedBackgroundId,
-                    errorMessage = "背景图设置成功"
-                )
-            EventBus.post(EventType.CHANGE_MAIN_BACKGROUND)
         }
     }
 
@@ -245,16 +271,15 @@ class BackgroundViewModel : ComposeViewModel() {
     }
 
     suspend fun clearOldCustomImage() {
-        val oldImageFile = getConfigStore { backgroundImage }
-        if (oldImageFile == null) {
-            return
-        }
+        val oldImageFile = getConfigStore { backgroundImage } ?: return
         val parent = runCatching { oldImageFile.parent() }
             .onFailure { Logger.w("get file parent failed") }
             .getOrNull()
         if (parent != null && parent.checkEqual(customImageDir)) {
-            runCatching { oldImageFile.delete() }
-                .onFailure { Logger.w("delete old custom image failed") }
+            withContext(Dispatchers.IO) {
+                runCatching { oldImageFile.delete() }
+                    .onFailure { Logger.w("delete old custom image failed") }
+            }
         }
     }
 }
@@ -265,15 +290,13 @@ data class BackgroundListState(
     val selectedBackgroundId: Long? = null,
     val errorMessage: String = "",
 ) {
-    fun loadWithList(loading: Boolean) = BackgroundListState(
+    fun loadWithList(loading: Boolean) = copy(
         loading = loading,
-        backgroundList = backgroundList,
         errorMessage = "",
     )
 
-    fun replaceMessage(message: String) = BackgroundListState(
+    fun replaceMessage(message: String) = copy(
         loading = false,
-        backgroundList = backgroundList,
         errorMessage = message,
     )
 }
@@ -294,5 +317,5 @@ data class Background(
 data class DownloadProgressState(
     val progress: FileDownloadProgressState,
     val text: String = "正在下载...",
-    val finished: Boolean = false,
+    val finished: Boolean = true,
 )

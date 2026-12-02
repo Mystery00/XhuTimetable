@@ -2,6 +2,9 @@ package vip.mystery0.xhu.timetable.module
 
 import de.jensklingenberg.ktorfit.Ktorfit
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.createDirectories
+import io.github.vinceglb.filekit.exists
+import io.github.vinceglb.filekit.parent
 import io.github.vinceglb.filekit.sink
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -110,7 +113,12 @@ val networkModule = module {
     }
     single(named(HTTP_CLIENT_FILE)) {
         HttpClient(httpClientEngine()) {
-            engine { httpClientEngineConfig(this) }
+            engine { httpClientEngineConfig(this, 60L) }
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000L
+                socketTimeoutMillis = 30_000L
+                requestTimeoutMillis = 60_000L
+            }
             install(UserAgent) {
                 val userAgent = userAgent()
                 if (userAgent.isNotBlank()) {
@@ -160,7 +168,13 @@ suspend fun HttpClient.downloadFileTo(
         val channel: ByteReadChannel = resp.body()
         val total = resp.contentLength() ?: 0L
         var count = 0L
+        var lastReportedPercent = -1
         val buffer = ByteArray(16 * 1024)
+        saveFile.parent()?.let { parentDir ->
+            if (!parentDir.exists()) {
+                parentDir.createDirectories(true)
+            }
+        }
         saveFile.sink(append = false).buffered().use { sink ->
             while (true) {
                 val bytesRead = channel.readAvailable(buffer)
@@ -174,7 +188,11 @@ suspend fun HttpClient.downloadFileTo(
                         } else {
                             0F
                         }
-                        it(FileDownloadProgressState(count, total, percent))
+                        val percentInt = percent.toInt()
+                        if (percentInt != lastReportedPercent) {
+                            lastReportedPercent = percentInt
+                            it(FileDownloadProgressState(count, total, percent))
+                        }
                     }
                 }
             }

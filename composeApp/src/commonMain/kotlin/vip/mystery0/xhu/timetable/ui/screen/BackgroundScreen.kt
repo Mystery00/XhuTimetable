@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +53,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
@@ -69,6 +69,7 @@ import com.attafitamim.krop.ui.ImageCropperDialog
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -97,13 +98,25 @@ fun BackgroundScreen() {
 
     val pickerLauncher = rememberFilePickerLauncher(FileKitType.Image) { imageFile ->
         val image = imageFile ?: return@rememberFilePickerLauncher
-        scope.safeLaunch(Dispatchers.Main) {
-            when (val result = imageCropper.crop(image.toImageSrc())) {
+        scope.safeLaunch(
+            context = Dispatchers.Main,
+            onException = {
+                showToast("图片处理失败，请重试")
+                true
+            },
+        ) {
+            val imageSrc = withContext(Dispatchers.Default) { image.toImageSrc() }
+            if (imageSrc == null) {
+                showToast("无法读取所选图片")
+                return@safeLaunch
+            }
+            when (val result = imageCropper.crop(imageSrc)) {
                 CropResult.Cancelled -> {}
                 is CropError -> showToast("图片裁剪失败")
                 is CropResult.Success -> {
-                    val bitmap = result.bitmap
-                    val bytes = bitmap.encodeToByteArray(ImageFormat.JPEG)
+                    val bytes = withContext(Dispatchers.Default) {
+                        result.bitmap.encodeToByteArray(ImageFormat.JPEG)
+                    }
                     viewModel.setCustomBackground(bytes)
                 }
             }
@@ -114,110 +127,114 @@ fun BackgroundScreen() {
         viewModel.init()
     }
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = "自定义背景图",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            painter = XhuIcons.back,
-                            contentDescription = "返回",
+    val progressState by viewModel.progressState.collectAsState()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = "自定义背景图",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(
+                                painter = XhuIcons.back,
+                                contentDescription = "返回",
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { resetConfirmDialog.show() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.SettingsBackupRestore,
+                                contentDescription = "恢复默认背景",
+                            )
+                        }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { resetConfirmDialog.show() }) {
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { pickerLauncher.launch() },
+                    icon = {
                         Icon(
-                            imageVector = Icons.Rounded.SettingsBackupRestore,
-                            contentDescription = "恢复默认背景",
+                            imageVector = Icons.Rounded.PermMedia,
+                            contentDescription = null,
                         )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { pickerLauncher.launch() },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.PermMedia,
-                        contentDescription = null,
+                    },
+                    text = { Text("相册选取") },
+                )
+            }
+        ) { paddingValues ->
+            val layoutDirection = LocalLayoutDirection.current
+            val bottomPadding = paddingValues.calculateBottomPadding()
+            Box(
+                modifier = Modifier
+                    .padding(
+                        top = paddingValues.calculateTopPadding(),
+                        start = paddingValues.calculateStartPadding(layoutDirection),
+                        end = paddingValues.calculateEndPadding(layoutDirection),
                     )
-                },
-                text = { Text("相册选取") },
-            )
-        }
-    ) { paddingValues ->
-        val layoutDirection = LocalLayoutDirection.current
-        val bottomPadding = paddingValues.calculateBottomPadding()
-        Box(
-            modifier = Modifier
-                .padding(
-                    top = paddingValues.calculateTopPadding(),
-                    start = paddingValues.calculateStartPadding(layoutDirection),
-                    end = paddingValues.calculateEndPadding(layoutDirection),
-                )
-                .fillMaxSize()
-        ) {
-            val pullToRefreshState = rememberPullToRefreshState()
-            if (backgroundListState.backgroundList.isEmpty() && backgroundListState.errorMessage.isNotBlank()) {
-                StateScreen(
-                    modifier = Modifier.padding(bottom = bottomPadding),
-                    title = backgroundListState.errorMessage,
-                    buttonText = "重新加载",
-                    imageRes = painterResource(Res.drawable.state_no_data),
-                    onButtonClick = { viewModel.init() }
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = 8.dp,
-                        bottom = 88.dp + bottomPadding,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pullToRefresh(
-                            state = pullToRefreshState,
-                            isRefreshing = backgroundListState.loading,
-                            onRefresh = {},
-                            enabled = false,
+                    .fillMaxSize()
+            ) {
+                val pullToRefreshState = rememberPullToRefreshState()
+                if (backgroundListState.backgroundList.isEmpty() && backgroundListState.errorMessage.isNotBlank()) {
+                    StateScreen(
+                        modifier = Modifier.padding(bottom = bottomPadding),
+                        title = backgroundListState.errorMessage,
+                        buttonText = "重新加载",
+                        imageRes = painterResource(Res.drawable.state_no_data),
+                        onButtonClick = { viewModel.init() }
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 8.dp,
+                            bottom = 88.dp + bottomPadding,
                         ),
-                ) {
-                    items(
-                        items = backgroundListState.backgroundList,
-                        key = { it.backgroundId },
-                    ) { background ->
-                        PhotoItem(
-                            background = background,
-                            isChecked = background.backgroundId == backgroundListState.selectedBackgroundId,
-                        ) {
-                            viewModel.setBackground(background.backgroundId)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pullToRefresh(
+                                state = pullToRefreshState,
+                                isRefreshing = backgroundListState.loading,
+                                onRefresh = {},
+                                enabled = false,
+                            ),
+                    ) {
+                        items(
+                            items = backgroundListState.backgroundList,
+                            key = { it.backgroundId },
+                        ) { background ->
+                            PhotoItem(
+                                background = background,
+                                isChecked = background.backgroundId == backgroundListState.selectedBackgroundId,
+                            ) {
+                                viewModel.setBackground(background.backgroundId)
+                            }
                         }
                     }
                 }
+                LoadingIndicator(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    isRefreshing = backgroundListState.loading,
+                    state = pullToRefreshState,
+                )
             }
-            LoadingIndicator(
-                modifier = Modifier.align(Alignment.TopCenter),
-                isRefreshing = backgroundListState.loading,
-                state = pullToRefreshState,
-            )
         }
-    }
 
-    val progressState by viewModel.progressState.collectAsState()
-    ShowDownloadDialog(downloadProgressState = progressState)
+        // 使用页面内浮层替代系统级 Modal Dialog，彻底规避 iOS 端短时弹窗关闭导致的页面卡死
+        ShowDownloadOverlay(downloadProgressState = progressState)
+    }
 
     val cropState = imageCropper.cropState
     if (cropState != null) {
@@ -317,14 +334,19 @@ fun PhotoItem(
 }
 
 @Composable
-private fun ShowDownloadDialog(downloadProgressState: DownloadProgressState) {
+private fun ShowDownloadOverlay(downloadProgressState: DownloadProgressState) {
     if (downloadProgressState.finished) return
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-        )
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.32f))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {},
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier.size(164.dp),
@@ -339,12 +361,12 @@ private fun ShowDownloadDialog(downloadProgressState: DownloadProgressState) {
                 modifier = Modifier.padding(16.dp),
             ) {
                 CircularProgressIndicator(
-                    progress = { downloadProgressState.progress.progress / 100.0f },
+                    progress = { (downloadProgressState.progress.progress / 100.0f).coerceIn(0f, 1f) },
                     modifier = Modifier.size(56.dp),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "正在下载 ${downloadProgressState.progress.progress}%",
+                    text = "正在下载 ${downloadProgressState.progress.progress.toInt()}%",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,

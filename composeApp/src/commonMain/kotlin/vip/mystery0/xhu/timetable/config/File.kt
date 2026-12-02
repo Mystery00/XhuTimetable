@@ -14,6 +14,6 @@ expect val externalDocumentsDir: PlatformFile
 expect val customImageDir: PlatformFile
 
 fun PlatformFile.checkEqual(other: PlatformFile): Boolean =
-    absolutePath() == other.absolutePath()
+    absolutePath().trimEnd('/') == other.absolutePath().trimEnd('/')
 
 expect fun clearDownloadDir()
