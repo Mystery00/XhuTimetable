@@ -248,7 +248,7 @@ object NativeSettings : KoinComponent {
     suspend fun shareSchoolCalendar(url: String) {
         require(SchoolCalendarRepo.getList().any { it.imageUrl == url }) { "校历图片已更新，请刷新后重试" }
         val directory = PlatformFile(externalPictureDir, "school-calendar/${url.sha256()}")
-        directory.createDirectories(true)
+        directory.createDirectories(false)
         val file = PlatformFile(directory, "校历.${imageExtension(url)}")
         if (!file.exists()) file.write(downloadImage(url))
         ArkTsBridge.call("shareFiles", nativeJson.encodeToString(listOf(file.absolutePath())))
@@ -259,7 +259,7 @@ object NativeSettings : KoinComponent {
         val selected = BackgroundRepo.getList().firstOrNull { it.imageUrl == url } ?: error("背景图片不存在，请刷新后重试")
         val bytes = downloadImage(selected.imageUrl)
         val directory = PlatformFile(externalPictureDir, "background")
-        directory.createDirectories(true)
+        directory.createDirectories(false)
         val file = PlatformFile(directory, "${url.sha256()}-${Clock.System.now().toEpochMilliseconds()}.${imageExtension(url)}")
         file.write(bytes)
         setConfigStore { backgroundImage = file }
