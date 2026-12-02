@@ -39,6 +39,21 @@ object ScoreRepo : BaseDataRepo {
         return user.withAutoLoginOnce { scoreApi.scoreList(it, year, term, index, size) }
     }
 
+    suspend fun getAllScoreList(user: User, year: Int, term: Int): List<ScoreResponse> {
+        checkForceLoadFromCloud(true)
+        val result = mutableListOf<ScoreResponse>()
+        var pageIndex = 0
+        val pageSize = 50
+        val maxPages = 20
+        while (pageIndex < maxPages) {
+            val page = user.withAutoLoginOnce { scoreApi.scoreList(it, year, term, pageIndex, pageSize) }
+            result.addAll(page.items)
+            if (!page.hasNext || page.items.isEmpty()) break
+            pageIndex++
+        }
+        return result
+    }
+
     suspend fun fetchExpScoreList(user: User, year: Int, term: Int): List<ExperimentScoreResponse> {
         checkForceLoadFromCloud(true)
 

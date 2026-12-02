@@ -173,13 +173,43 @@ export struct ScoreReminderDialog {
 @Component
 export struct ScoreListHeader {
   @Prop expanded: boolean = true;
+  @Prop sortMode: string = 'DEFAULT';
   onToggle: () => void = () => {};
+  onToggleSort: () => void = () => {};
+
+  private sortLabel(): string {
+    if (this.sortMode === 'SCORE_DESC') return '分数降序';
+    if (this.sortMode === 'SCORE_ASC') return '分数升序';
+    return '默认排序';
+  }
+
+  private sortPath(): string {
+    if (this.sortMode === 'SCORE_DESC') return 'M12 5 L12 19 M7 14 L12 19 L17 14';
+    if (this.sortMode === 'SCORE_ASC') return 'M12 19 L12 5 M7 10 L12 5 L17 10';
+    return 'M8 6 L8 18 M5 9 L8 6 L11 9 M16 18 L16 6 M13 15 L16 18 L19 15';
+  }
+
+  private sortColor(): ResourceColor {
+    return this.sortMode === 'DEFAULT' ? $r('app.color.text_secondary') : $r('app.color.primary');
+  }
 
   build() {
-    Row() {
+    Row({ space: 4 }) {
       Text('课程成绩').fontSize(14).fontWeight(600).fontColor($r('app.color.text_primary')).layoutWeight(1)
       Button() {
-        Row({ space: 4 }) {
+        Row({ space: 3 }) {
+          Shape() {
+            Path().commands(this.sortPath())
+              .fill(Color.Transparent).stroke(this.sortColor()).strokeWidth('2px')
+              .strokeLineCap(LineCapStyle.Round).strokeLineJoin(LineJoinStyle.Round)
+          }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(16).height(16)
+          Text(this.sortLabel()).fontSize(14).fontColor(this.sortColor())
+            .fontWeight(this.sortMode === 'DEFAULT' ? FontWeight.Normal : 600)
+        }
+      }.backgroundColor(Color.Transparent).padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .id('score-sort-toggle').onClick(() => this.onToggleSort())
+      Button() {
+        Row({ space: 3 }) {
           Shape() {
             Path().commands(this.expanded ? 'M7 4 L12 9 L17 4 M7 20 L12 15 L17 20' : 'M7 9 L12 4 L17 9 M7 15 L12 20 L17 15')
               .fill(Color.Transparent).stroke($r('app.color.primary')).strokeWidth('2px')
@@ -187,7 +217,8 @@ export struct ScoreListHeader {
           }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(16).height(16)
           Text(this.expanded ? '收起详情' : '展开详情').fontSize(14).fontColor($r('app.color.primary'))
         }
-      }.backgroundColor(Color.Transparent).onClick(() => this.onToggle())
-    }.padding({ left: 20, right: 12, top: 8, bottom: 4 }).width('100%')
+      }.backgroundColor(Color.Transparent).padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .onClick(() => this.onToggle())
+    }.padding({ left: 20, right: 8, top: 8, bottom: 4 }).width('100%')
   }
 }

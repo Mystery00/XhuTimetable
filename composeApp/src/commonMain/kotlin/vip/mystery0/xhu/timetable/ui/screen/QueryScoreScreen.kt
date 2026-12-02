@@ -13,17 +13,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Button
@@ -39,6 +47,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,23 +68,20 @@ import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.base.HandleErrorMessage
 import vip.mystery0.xhu.timetable.model.response.ScoreGpaResponse
 import vip.mystery0.xhu.timetable.model.response.ScoreResponse
-import vip.mystery0.xhu.timetable.ui.component.BuildPaging
-import vip.mystery0.xhu.timetable.ui.component.BuildSelectFilterChipContent
 import vip.mystery0.xhu.timetable.ui.component.ShowTermDialog
 import vip.mystery0.xhu.timetable.ui.component.ShowUserDialog
 import vip.mystery0.xhu.timetable.ui.component.ShowYearDialog
 import vip.mystery0.xhu.timetable.ui.component.StateScreen
-import vip.mystery0.xhu.timetable.ui.component.collectAndHandleState
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuConfirmDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuInfoDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.rememberXhuDialogState
-import vip.mystery0.xhu.timetable.ui.component.itemsIndexed
 import vip.mystery0.xhu.timetable.ui.navigation.LocalNavController
 import vip.mystery0.xhu.timetable.ui.theme.XhuColor
 import vip.mystery0.xhu.timetable.ui.theme.XhuIcons
 import vip.mystery0.xhu.timetable.utils.formatWithDecimal
 import vip.mystery0.xhu.timetable.viewmodel.AutoScoreSubscribeState
+import vip.mystery0.xhu.timetable.viewmodel.ScoreSortMode
 import vip.mystery0.xhu.timetable.viewmodel.ScoreViewModel
 import xhutimetable.composeapp.generated.resources.Res
 import xhutimetable.composeapp.generated.resources.state_no_score
@@ -81,7 +90,8 @@ import xhutimetable.composeapp.generated.resources.state_no_score
 fun QueryScoreScreen() {
     val viewModel = koinViewModel<ScoreViewModel>()
     val navController = LocalNavController.current
-    val pager = viewModel.pageState.collectAndHandleState(viewModel::handleLoadState)
+    val scoreList by viewModel.scoreList.collectAsState()
+    val sortMode by viewModel.sortMode.collectAsState()
 
     val userSelect by viewModel.userSelect.select.collectAsState()
     val yearSelect by viewModel.yearSelect.select.collectAsState()
@@ -134,72 +144,142 @@ fun QueryScoreScreen() {
     ) { paddingValues ->
         val refreshing by viewModel.refreshing.collectAsState()
         val gpa by viewModel.scoreGpa.collectAsState()
-        BuildPaging(
-            paddingValues = paddingValues,
-            pager = pager,
-            refreshing = refreshing,
-            listHeader = {
-                vip.mystery0.xhu.timetable.ui.component.BuildSelectFilterBar(
-                    userSelect = userSelect,
-                    yearSelect = yearSelect,
-                    termSelect = termSelect,
-                    onUserClick = { userDialogState.show() },
-                    onYearClick = { yearDialogState.show() },
-                    onTermClick = { termDialogState.show() },
-                    onRefresh = {
-                        viewModel.loadScoreList()
-                        viewModel.loadScoreGpa()
-                    }
+        val loadingErrorMessage by viewModel.loadingErrorMessage.collectAsState()
+        val layoutDirection = LocalLayoutDirection.current
+        val bottomPadding = paddingValues.calculateBottomPadding()
+        val pullToRefreshState = rememberPullToRefreshState()
+
+        Box(
+            modifier = Modifier
+                .padding(
+                    top = paddingValues.calculateTopPadding(),
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
                 )
-            },
-            listContent = {
-                gpa?.let { gpaData ->
-                    item(key = "score_gpa_summary") {
-                        BuildTermInfo(gpaData)
-                    }
-                }
-                item(key = "score_list_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "课程成绩",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                .fillMaxSize(),
+        ) {
+            PullToRefreshBox(
+                state = pullToRefreshState,
+                isRefreshing = refreshing,
+                onRefresh = {
+                    viewModel.loadScoreList()
+                    viewModel.loadScoreGpa()
+                },
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullToRefreshState,
+                        isRefreshing = refreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                },
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp + bottomPadding),
+                ) {
+                    stickyHeader(key = "score_filter_bar") {
+                        vip.mystery0.xhu.timetable.ui.component.BuildSelectFilterBar(
+                            userSelect = userSelect,
+                            yearSelect = yearSelect,
+                            termSelect = termSelect,
+                            onUserClick = { userDialogState.show() },
+                            onYearClick = { yearDialogState.show() },
+                            onTermClick = { termDialogState.show() },
+                            onRefresh = {
+                                viewModel.loadScoreList()
+                                viewModel.loadScoreGpa()
+                            }
                         )
-                        Spacer(modifier = Modifier.weight(1f))
-                        TextButton(onClick = { expandAll = !expandAll }) {
-                            Icon(
-                                imageVector = if (expandAll) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                    }
+                    if (!refreshing && scoreList.isEmpty()) {
+                        item(key = "score_empty_state") {
+                            StateScreen(
+                                title = loadingErrorMessage ?: "暂无成绩数据",
+                                buttonText = "再查一次",
+                                imageRes = painterResource(Res.drawable.state_no_score),
+                                onButtonClick = {
+                                    viewModel.loadScoreList()
+                                    viewModel.loadScoreGpa()
+                                }
                             )
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text(if (expandAll) "收起详情" else "展开详情")
+                        }
+                    } else {
+                        gpa?.let { gpaData ->
+                            item(key = "score_gpa_summary") {
+                                BuildTermInfo(gpaData)
+                            }
+                        }
+                        if (scoreList.isNotEmpty()) {
+                            item(key = "score_list_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "课程成绩",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    val sortIcon = when (sortMode) {
+                                        ScoreSortMode.DEFAULT -> Icons.Rounded.SwapVert
+                                        ScoreSortMode.SCORE_DESC -> Icons.Rounded.ArrowDownward
+                                        ScoreSortMode.SCORE_ASC -> Icons.Rounded.ArrowUpward
+                                    }
+                                    val sortContentColor = if (sortMode == ScoreSortMode.DEFAULT) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                    TextButton(
+                                        onClick = { viewModel.toggleSortMode() },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = sortIcon,
+                                            contentDescription = null,
+                                            tint = sortContentColor,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(3.dp))
+                                        Text(
+                                            text = sortMode.label,
+                                            color = sortContentColor,
+                                            fontWeight = if (sortMode == ScoreSortMode.DEFAULT) FontWeight.Normal else FontWeight.SemiBold,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { expandAll = !expandAll },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (expandAll) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(3.dp))
+                                        Text(if (expandAll) "收起详情" else "展开详情")
+                                    }
+                                }
+                            }
+                            items(
+                                items = scoreList,
+                                key = { it.originalIndex },
+                            ) { item ->
+                                BuildScoreCard(
+                                    defaultExpanded = expandAll,
+                                    item = item.score,
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
                 }
-                itemsIndexed(pager) { item ->
-                    BuildScoreCard(defaultExpanded = expandAll, item = item)
-                }
-            },
-            emptyState = {
-                val loadingErrorMessage by viewModel.loadingErrorMessage.collectAsState()
-                StateScreen(
-                    title = loadingErrorMessage ?: "暂无成绩数据",
-                    buttonText = "再查一次",
-                    imageRes = painterResource(Res.drawable.state_no_score),
-                    onButtonClick = {
-                        viewModel.loadScoreList()
-                        viewModel.loadScoreGpa()
-                    }
-                )
             }
-        )
+        }
     }
 
     // 成绩变更提醒管理弹窗
@@ -471,6 +551,7 @@ private fun TermMetricColumn(
 private fun BuildScoreCard(
     defaultExpanded: Boolean,
     item: ScoreResponse,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember(defaultExpanded) { mutableStateOf(defaultExpanded) }
     val scoreColor = XhuColor.Score.colorForScore(item.score)
@@ -478,7 +559,7 @@ private fun BuildScoreCard(
 
     Card(
         onClick = { expanded = !expanded },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),
         shape = RoundedCornerShape(18.dp),

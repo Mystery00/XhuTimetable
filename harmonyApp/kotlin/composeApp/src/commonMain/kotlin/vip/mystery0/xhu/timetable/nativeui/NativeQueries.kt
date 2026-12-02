@@ -102,7 +102,7 @@ object NativeQueries {
         val term = params.number("term", getConfigStore { nowTerm })
         return when (kind) {
             "scores" -> {
-                val result = ScoreRepo.getScorePage(user, year, term, index, PAGE_SIZE)
+                val allScores = if (page == 1) ScoreRepo.getAllScoreList(user, year, term) else emptyList()
                 val gpa = if (page == 1) {
                     try {
                         ScoreRepo.getGpa(user, year, term)
@@ -125,7 +125,7 @@ object NativeQueries {
                     page == 1 -> "绩点暂未获取，可下拉重试"
                     else -> ""
                 }
-                listResult("成绩查询", result.items.map {
+                listResult("成绩查询", allScores.map {
                     displayItem(
                         id = "${it.courseNo}:${it.teachingClassName}:${it.scoreType}", title = it.courseName,
                         subtitle = "${it.courseType} · ${it.scoreType}", value = it.score.toString(),
@@ -141,7 +141,7 @@ object NativeQueries {
                             detailField("scoreType", "成绩性质", it.scoreType),
                         ),
                     )
-                }, page, result.hasNext, summary, metrics)
+                }, page, false, summary, metrics)
             }
             "exams" -> {
                 val result = ExamRepo.getExamPage(user, year, term, index, PAGE_SIZE)

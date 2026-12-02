@@ -1,11 +1,11 @@
 package vip.mystery0.xhu.timetable.viewmodel
 
 import androidx.lifecycle.viewModelScope
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.format
-import vip.mystery0.xhu.timetable.base.PageRequest
-import vip.mystery0.xhu.timetable.base.PagingComposeViewModel
+import vip.mystery0.xhu.timetable.base.ComposeViewModel
 import vip.mystery0.xhu.timetable.base.TermSelectDataLoader
 import vip.mystery0.xhu.timetable.base.UserSelectDataLoader
 import vip.mystery0.xhu.timetable.base.YearSelectDataLoader
@@ -22,14 +22,60 @@ import vip.mystery0.xhu.timetable.utils.asLocalDateTime
 import vip.mystery0.xhu.timetable.utils.chinaDateTimeNoSeconds
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 
-class ScoreViewModel : PagingComposeViewModel<PageRequest, ScoreResponse>(
-    {
-        ScoreRepo.getScoreListStream(it.user, it.year, it.term)
-    }
+enum class ScoreSortMode(
+    val label: String,
 ) {
+    DEFAULT("默认排序"),
+    SCORE_DESC("分数降序"),
+    SCORE_ASC("分数升序"),
+    ;
+
+    fun next(): ScoreSortMode = when (this) {
+        DEFAULT -> SCORE_DESC
+        SCORE_DESC -> SCORE_ASC
+        SCORE_ASC -> DEFAULT
+    }
+}
+
+data class ScoreDisplayItem(
+    val originalIndex: Int,
+    val score: ScoreResponse,
+)
+
+fun sortScoreItems(
+    items: List<ScoreDisplayItem>,
+    mode: ScoreSortMode,
+): List<ScoreDisplayItem> = when (mode) {
+    ScoreSortMode.DEFAULT -> items.sortedBy { it.originalIndex }
+    ScoreSortMode.SCORE_DESC -> items.sortedWith(
+        compareByDescending<ScoreDisplayItem> { it.score.score }
+            .thenBy { it.originalIndex }
+    )
+
+    ScoreSortMode.SCORE_ASC -> items.sortedWith(
+        compareBy<ScoreDisplayItem> { it.score.score }
+            .thenBy { it.originalIndex }
+    )
+}
+
+class ScoreViewModel : ComposeViewModel() {
     val userSelect = UserSelectDataLoader()
     val yearSelect = YearSelectDataLoader()
     val termSelect = TermSelectDataLoader()
+
+    private val _rawScoreList = MutableStateFlow<List<ScoreDisplayItem>>(emptyList())
+
+    private val _sortMode = MutableStateFlow(ScoreSortMode.DEFAULT)
+    val sortMode: StateFlow<ScoreSortMode> = _sortMode
+
+    private val _scoreList = MutableStateFlow<List<ScoreDisplayItem>>(emptyList())
+    val scoreList: StateFlow<List<ScoreDisplayItem>> = _scoreList
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    private val _loadingErrorMessage = MutableStateFlow<String?>(null)
+    val loadingErrorMessage: StateFlow<String?> = _loadingErrorMessage
 
     private val _scoreGpa = MutableStateFlow<ScoreGpaResponse?>(null)
     val scoreGpa: StateFlow<ScoreGpaResponse?> = _scoreGpa
@@ -48,14 +94,27 @@ class ScoreViewModel : PagingComposeViewModel<PageRequest, ScoreResponse>(
         }
     }
 
+    fun toggleSortMode() {
+        val next = _sortMode.value.next()
+        _sortMode.value = next
+        _scoreList.value = sortScoreItems(_rawScoreList.value, next)
+    }
+
     fun loadScoreList() {
         fun failed(message: String) {
             logger.w("load score list failed, $message")
+            _refreshing.value = false
+            _loadingErrorMessage.value = message
             toastMessage(message)
         }
         viewModelScope.safeLaunch(onException = networkErrorHandler { throwable ->
             logger.w("load score list failed", throwable)
-            failed(throwable.desc())
+            val message = if (throwable is HttpRequestTimeoutException) {
+                "请求超时，请重试"
+            } else {
+                throwable.desc()
+            }
+            failed(message)
         }) {
             val selectedUser = userSelect.getSelectedUser()
             if (selectedUser == null) {
@@ -64,7 +123,13 @@ class ScoreViewModel : PagingComposeViewModel<PageRequest, ScoreResponse>(
             }
             val year = yearSelect.getSelectedYear()
             val term = termSelect.getSelectedTerm()
-            loadData(PageRequest(selectedUser, year, term))
+            _refreshing.value = true
+            _loadingErrorMessage.value = null
+            val list = ScoreRepo.getAllScoreList(selectedUser, year, term)
+                .mapIndexed { index, score -> ScoreDisplayItem(index, score) }
+            _rawScoreList.value = list
+            _scoreList.value = sortScoreItems(list, _sortMode.value)
+            _refreshing.value = false
         }
     }
 

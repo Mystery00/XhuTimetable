@@ -62,6 +62,7 @@ export struct FeatureList {
   @State private actionBusy: boolean = false;
   @State private filterSheet: boolean = false;
   @State private expandScores: boolean = true;
+  @State private scoreSortMode: string = 'DEFAULT';
   @State private customFabVisible: boolean = true;
   private listScroller: Scroller = new Scroller();
   private terms: SelectOption[] = [{ value: '1', label: '第1学期' }, { value: '2', label: '第2学期' }];
@@ -100,11 +101,38 @@ export struct FeatureList {
     this.calendarAttempt++;
     this.calendarImageState = CalendarImageState.Loading;
     this.expandScores = true;
+    this.scoreSortMode = 'DEFAULT';
     this.customFabVisible = true;
     this.lastQuery = undefined;
     this.failedQuery = undefined;
     this.refreshQueued = false;
     this.initialize();
+  }
+
+  private toggleScoreSortMode(): void {
+    if (this.scoreSortMode === 'DEFAULT') this.scoreSortMode = 'SCORE_DESC';
+    else if (this.scoreSortMode === 'SCORE_DESC') this.scoreSortMode = 'SCORE_ASC';
+    else this.scoreSortMode = 'DEFAULT';
+  }
+
+  private displayedItems(): DisplayItem[] {
+    if (this.route !== 'scores' || this.scoreSortMode === 'DEFAULT') {
+      return this.items;
+    }
+    const descending = this.scoreSortMode === 'SCORE_DESC';
+    const indexed: [DisplayItem, number][] = this.items.map((item: DisplayItem, idx: number): [DisplayItem, number] => [item, idx]);
+    indexed.sort((a: [DisplayItem, number], b: [DisplayItem, number]): number => {
+      const scoreA = Number(a[0].value);
+      const scoreB = Number(b[0].value);
+      const validA = Number.isFinite(scoreA);
+      const validB = Number.isFinite(scoreB);
+      if (validA && validB && scoreA !== scoreB) {
+        return descending ? scoreB - scoreA : scoreA - scoreB;
+      }
+      if (validA !== validB) return validA ? -1 : 1;
+      return a[1] - b[1];
+    });
+    return indexed.map((entry: [DisplayItem, number]): DisplayItem => entry[0]);
   }
 
   private refreshAfterEdit(): void { if (this.active) this.load(true); }
@@ -697,7 +725,12 @@ export struct FeatureList {
         }
         if (this.route === 'scores' && this.items.length > 0) {
           ListItem() {
-            ScoreListHeader({ expanded: this.expandScores, onToggle: () => { this.expandScores = !this.expandScores; } })
+            ScoreListHeader({
+              expanded: this.expandScores,
+              sortMode: this.scoreSortMode,
+              onToggle: () => { this.expandScores = !this.expandScores; },
+              onToggleSort: () => { this.toggleScoreSortMode(); }
+            })
           }
         }
         if (this.route === 'expScores') {
@@ -709,7 +742,7 @@ export struct FeatureList {
             }
           }, (item: DisplayItem) => item.id)
         } else {
-          ForEach(this.items, (item: DisplayItem) => {
+          ForEach(this.displayedItems(), (item: DisplayItem) => {
             ListItem() {
               if (this.route === 'scores') { ScoreCard({ item: this.currentItem(item.id), expandAll: this.expandScores }) }
               else if (this.route === 'exams') { ExamCard({ item: this.currentItem(item.id), onCopy: (text: string) => this.copy(text) }) }
