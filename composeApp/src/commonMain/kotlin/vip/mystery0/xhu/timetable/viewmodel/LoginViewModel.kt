@@ -89,7 +89,7 @@ class LoginViewModel : ComposeViewModel() {
                 null,
             )
             UserStore.login(user)
-            if (UserStore.mainUser().studentId == username) {
+            if (UserStore.getMainUser()?.studentId == username) {
                 // 刚刚登录的账号是主账号，说明是异常情况下登录
                 EventBus.post(EventType.CHANGE_MAIN_USER)
             }

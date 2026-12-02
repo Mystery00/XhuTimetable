@@ -36,6 +36,11 @@ object UserStore {
         withContext(Dispatchers.IO) { Store.UserStore.setConfiguration(MAIN_USER, studentId) }
     }
 
+    private suspend fun clearMainUser() {
+        logger.i("clearMainUser")
+        withContext(Dispatchers.IO) { Store.UserStore.removeConfiguration(MAIN_USER) }
+    }
+
     suspend fun getMainUserId(): String? =
         withContext(Dispatchers.IO) {
             Store.UserStore.getConfiguration(MAIN_USER, "")
@@ -46,14 +51,21 @@ object UserStore {
 
     suspend fun getMainUser(): User? {
         val mainUserId = getMainUserId()
-        if (mainUserId.isNullOrBlank()) {
-            //主用户不存在，返回第一个登录的用户
-            val list = loggedUserList()
-            if (list.isEmpty()) return null
-            val mainUser = list.first()
-            return mainUser.also { setMainUser(it) }
+        if (!mainUserId.isNullOrBlank()) {
+            val mainUser = getUserByStudentId(mainUserId)
+            if (mainUser != null) return mainUser
         }
-        return getUserByStudentId(mainUserId)
+        // 主用户未设置或指向已登出的无效账号时，回退到首个已登录用户并修复 MAIN_USER
+        val list = loggedUserList()
+        if (list.isEmpty()) {
+            if (!mainUserId.isNullOrBlank()) {
+                clearMainUser()
+            }
+            return null
+        }
+        val mainUser = list.first()
+        setMainUser(mainUser)
+        return mainUser
     }
 
     suspend fun mainUser(): User {
@@ -95,6 +107,10 @@ object UserStore {
             Store.UserStore.setConfiguration(key, json)
             updateLoggedUserList { it + user.studentId }
         }
+        val currentMainId = getMainUserId()
+        if (currentMainId.isNullOrBlank() || getUserByStudentId(currentMainId) == null) {
+            setMainUser(user)
+        }
     }
 
     /**
@@ -110,9 +126,10 @@ object UserStore {
             updateLoggedUserList { it - studentId }
         }
         if (mainUserId == studentId) {
-            //登出的是主用户，需要重新设置主用户
+            //登出的是主用户，需要重新设置主用户；若已无登录用户则清理残留的 MAIN_USER
             val list = loggedUserList()
             if (list.isEmpty()) {
+                clearMainUser()
                 return true
             }
             val newMainUser = list.first()
