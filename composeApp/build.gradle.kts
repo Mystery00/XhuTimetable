@@ -181,6 +181,11 @@ kotlin {
             //krop
             implementation(libs.krop)
             implementation(libs.krop.filekit)
+            //haze (blur & liquid glass)
+            implementation(libs.haze)
+            implementation(libs.haze.blur)
+            implementation(libs.haze.glass)
+            implementation(libs.haze.glass.material3)
         }
         iosMain.dependencies {
             //ktor

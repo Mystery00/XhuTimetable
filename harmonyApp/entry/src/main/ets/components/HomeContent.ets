@@ -15,6 +15,7 @@ export struct HomeContent {
   @Prop home: HomeState = emptyHomeState();
   @Prop displayedWeek: number | undefined = undefined;
   @Prop tab: string = 'today';
+  @Prop bottomInset: number = 0;
   onNavigate: (route: string) => void = () => {};
   onRefresh: () => void = () => {};
   onDate: (date: string) => void = () => {};
@@ -96,17 +97,17 @@ export struct HomeContent {
   build() {
     Stack() {
       if (this.tab === 'today') {
-        HomeToday({ home: this.home, onRefresh: this.onRefresh, onDate: this.onDate,
+        HomeToday({ home: this.home, bottomInset: this.bottomInset, onRefresh: this.onRefresh, onDate: this.onDate,
           onCourse: (items: DisplayItem[]) => { this.showCourses(items, 'today'); },
           onPoem: () => { this.sheetKind = 'poem'; this.sheetVisible = true; } })
       } else if (this.tab === 'week') {
         HomeWeek({ pages: this.home.weeks, selectedWeek: this.displayedWeek ?? this.home.week,
           classTimeSlots: this.home.classTimeSlots ?? [], cellHeight: this.home.cellHeight, cellRadius: this.home.cellRadius,
-          textSize: this.home.textSize, cellOpacity: this.home.cellOpacity,
+          textSize: this.home.textSize, cellOpacity: this.home.cellOpacity, bottomInset: this.bottomInset,
           onWeek: (week: number) => { this.onWeek(week); }, onRefresh: this.onRefresh,
           onSelect: (items: DisplayItem[]) => { this.showCourses(items, 'week'); } })
       } else {
-        HomeCalendar({ weeks: this.home.calendar, todayRequest: this.todayRequest,
+        HomeCalendar({ weeks: this.home.calendar, todayRequest: this.todayRequest, bottomInset: this.bottomInset,
           onTitle: this.onCalendarTitle, onSelect: (item: DisplayItem) => {
             this.showCourses(item.children ?? [], item.value === 'CUSTOM_THING' ? 'calendarThing' : 'week');
           } })

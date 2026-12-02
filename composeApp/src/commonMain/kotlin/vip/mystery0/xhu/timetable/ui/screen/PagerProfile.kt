@@ -64,6 +64,7 @@ import vip.mystery0.xhu.timetable.config.store.Menu
 import vip.mystery0.xhu.timetable.config.trackEvent
 import vip.mystery0.xhu.timetable.model.Gender
 import vip.mystery0.xhu.timetable.model.event.MenuNavigator
+import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.TabAction
 import vip.mystery0.xhu.timetable.ui.component.TabContent
 import vip.mystery0.xhu.timetable.ui.component.TabTitle
@@ -338,7 +339,8 @@ val profileCourseContent: TabContent = @Composable {
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        val bottomInset = LocalMainBottomBarInset.current
+        Spacer(modifier = Modifier.height(8.dp + bottomInset))
     }
 }
 

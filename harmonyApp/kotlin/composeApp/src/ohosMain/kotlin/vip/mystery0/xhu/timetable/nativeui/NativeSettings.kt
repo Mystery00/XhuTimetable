@@ -34,8 +34,12 @@ import vip.mystery0.xhu.timetable.repository.BackgroundRepo
 import vip.mystery0.xhu.timetable.repository.SchoolCalendarRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.repository.UserRepo
+import vip.mystery0.xhu.timetable.ui.theme.BottomBarStyle
 import vip.mystery0.xhu.timetable.ui.theme.NightMode
 import vip.mystery0.xhu.timetable.ui.theme.Theme
+import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
+import vip.mystery0.xhu.timetable.ui.theme.isSupportedOnCurrentPlatform
+import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
@@ -83,8 +87,21 @@ object NativeSettings : KoinComponent {
                         setting("showHoliday", "显示节假日信息", showHoliday.toString(), "toggle", "在今日课程顶部提示法定节假日与调休安排", "实用工具", icon = "ic_action_holiday"),
                     )
                 }
-                else -> listOf(
+                else -> listOfNotNull(
                     setting("nightMode", "深色与主题模式", nightMode.name, "select", "当前：${nightMode.title}", "外观与界面", listOf(option("AUTO", "自动"), option("ON", "始终开启"), option("OFF", "始终关闭")), icon = "ic_action_night_mode"),
+                    supportedBottomBarStyles().takeIf { it.size > 1 }?.let { styles ->
+                        val currentStyle = bottomBarStyle.coerceSupported()
+                        setting(
+                            "bottomBarStyle",
+                            "底栏样式",
+                            currentStyle.name,
+                            "select",
+                            "当前：${currentStyle.title}",
+                            "外观与界面",
+                            styles.map { option(it.name, it.title) },
+                            icon = "ic_action_custom_ui",
+                        )
+                    },
                     setting("customUi", "自定义课表界面", "", "navigate", "调整格子高度、圆角、字号、透明度与模板", "外观与界面", icon = "ic_action_custom_ui", route = "customUi"),
                     setting("backgrounds", "自定义背景图片", "", "navigate", "选择内置壁纸或从相册选择", "外观与界面", icon = "ic_action_background", route = "backgrounds"),
                     setting("disableBackgroundWhenNight", "夜间模式自动禁用背景图", disableBackgroundWhenNight.toString(), "toggle", "开启深色模式时自动使用纯色暗底，保护视力", "外观与界面", icon = "ic_action_disable_when_night"),
@@ -160,6 +177,11 @@ object NativeSettings : KoinComponent {
             fun decimal(min: Float, max: Float): Float = boundedDecimal(value, min, max)
             when (key) {
                 "nightMode" -> nightMode = when (value) { "AUTO" -> NightMode.AUTO; "ON" -> NightMode.ON; "OFF" -> NightMode.OFF; else -> error("主题选项无效") }
+                "bottomBarStyle" -> {
+                    val parsed = BottomBarStyle.entries.firstOrNull { it.name == value } ?: error("底栏样式选项无效")
+                    check(parsed.isSupportedOnCurrentPlatform()) { "当前系统版本不支持该底栏样式" }
+                    bottomBarStyle = parsed
+                }
                 "enableCalendarView" -> { check(!multiAccountMode) { "多账号模式下暂不支持日历视图" }; enableCalendarView = boolean() }
                 "debugMode" -> debugMode = boolean()
                 "disableBackgroundWhenNight" -> disableBackgroundWhenNight = boolean()

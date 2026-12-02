@@ -90,6 +90,7 @@ import vip.mystery0.xhu.timetable.config.store.Formatter
 import vip.mystery0.xhu.timetable.config.trackEvent
 import vip.mystery0.xhu.timetable.model.CustomUi
 import vip.mystery0.xhu.timetable.model.response.Poems
+import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.StateScreen
 import vip.mystery0.xhu.timetable.ui.component.TabAction
 import vip.mystery0.xhu.timetable.ui.component.TabContent
@@ -199,9 +200,15 @@ val todayCourseContent: TabContent = @Composable {
                 )
             }
         ) {
+            val bottomInset = LocalMainBottomBarInset.current
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 12.dp + bottomInset,
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 顶部 7 天周历选择条（固定高度，仅保留 7 个星期框，切换无抖动）

@@ -1,5 +1,6 @@
 import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { url, util } from '@kit.ArkTS';
+import { uiMaterial } from '@kit.ArkUI';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { BusinessError, deviceInfo, pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
@@ -18,6 +19,7 @@ interface AppInfo {
   manufacturer: string;
   model: string;
   networkConnected: boolean;
+  glassBottomBarSupported: boolean;
 }
 
 interface HttpHeader {
@@ -475,6 +477,17 @@ export class OhosServices {
     return '';
   }
 
+  private isGlassBottomBarSupported(): boolean {
+    try {
+      if (deviceInfo.sdkApiVersion < 26) {
+        return false;
+      }
+      return uiMaterial.isImmersiveMaterialSupported();
+    } catch {
+      return false;
+    }
+  }
+
   getAppInfo(): string {
     const bundle = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
     const info: AppInfo = {
@@ -484,7 +497,8 @@ export class OhosServices {
       systemVersion: deviceInfo.osFullName,
       manufacturer: deviceInfo.manufacture,
       model: deviceInfo.productModel,
-      networkConnected: connection.hasDefaultNetSync()
+      networkConnected: connection.hasDefaultNetSync(),
+      glassBottomBarSupported: this.isGlassBottomBarSupported()
     };
     return JSON.stringify(info);
   }

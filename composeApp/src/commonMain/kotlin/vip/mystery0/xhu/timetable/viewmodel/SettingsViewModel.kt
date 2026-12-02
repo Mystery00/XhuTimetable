@@ -12,19 +12,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.format
 import vip.mystery0.xhu.timetable.base.ComposeViewModel
 import vip.mystery0.xhu.timetable.config.coroutine.safeLaunch
+import vip.mystery0.xhu.timetable.config.store.EventBus
 import vip.mystery0.xhu.timetable.config.store.PoemsStore
 import vip.mystery0.xhu.timetable.config.store.getCacheStore
 import vip.mystery0.xhu.timetable.config.store.getConfigStore
 import vip.mystery0.xhu.timetable.config.store.setConfigStore
 import vip.mystery0.xhu.timetable.fileLogWriter
+import vip.mystery0.xhu.timetable.model.event.EventType
 import vip.mystery0.xhu.timetable.model.response.Splash
 import vip.mystery0.xhu.timetable.model.response.TeamMemberResponse
 import vip.mystery0.xhu.timetable.module.desc
 import vip.mystery0.xhu.timetable.repository.JobRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.push.pushManager
+import vip.mystery0.xhu.timetable.ui.theme.BottomBarStyle
 import vip.mystery0.xhu.timetable.ui.theme.NightMode
 import vip.mystery0.xhu.timetable.ui.theme.Theme
+import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
 import vip.mystery0.xhu.timetable.utils.chinaDateTime
 import kotlin.time.Clock
 
@@ -35,6 +39,9 @@ class SettingsViewModel : ComposeViewModel() {
     }
 
     val nightMode: StateFlow<NightMode> = Theme.nightMode
+
+    private val _bottomBarStyle = MutableStateFlow(BottomBarStyle.CLASSIC)
+    val bottomBarStyle: StateFlow<BottomBarStyle> = _bottomBarStyle
 
     private val _teamMemberData = MutableStateFlow<List<TeamMemberResponse>>(emptyList())
     val teamMemberData: StateFlow<List<TeamMemberResponse>> = _teamMemberData
@@ -53,6 +60,7 @@ class SettingsViewModel : ComposeViewModel() {
     fun init() {
         viewModelScope.safeLaunch {
             Theme.nightMode.value = getConfigStore { nightMode }
+            _bottomBarStyle.value = getConfigStore { bottomBarStyle }.coerceSupported()
             debugMode.value = getConfigStore { debugMode }
             _splashList.value = getCacheStore { splashList }
             _teamMemberData.value = StartRepo.loadTeamMemberList()
@@ -66,6 +74,15 @@ class SettingsViewModel : ComposeViewModel() {
         viewModelScope.safeLaunch {
             setConfigStore { this.nightMode = nightMode }
             Theme.nightMode.value = getConfigStore { nightMode }
+        }
+    }
+
+    fun updateBottomBarStyle(style: BottomBarStyle) {
+        viewModelScope.safeLaunch {
+            val safeStyle = style.coerceSupported()
+            setConfigStore { bottomBarStyle = safeStyle }
+            _bottomBarStyle.value = getConfigStore { bottomBarStyle }.coerceSupported()
+            EventBus.post(EventType.CHANGE_BOTTOM_BAR_STYLE)
         }
     }
 

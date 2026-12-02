@@ -87,6 +87,7 @@ export struct HomeCalendarCard {
 export struct HomeCalendar {
   @Prop @Watch('onWeeksChanged') weeks: CalendarWeek[] = [];
   @Prop @Watch('onTodayRequested') todayRequest: number = 0;
+  @Prop bottomInset: number = 0;
   @StorageProp('harmonyDark') private dark: boolean = false;
   @State private rowCount: number = 0;
   @State private targetIndex: number = 0;
@@ -219,7 +220,7 @@ export struct HomeCalendar {
             }.width('100%')
           }, (row: HomeCalendarRow) => row.key + ':' + row.weekTitle + ':' + JSON.stringify(row.day))
         }.width('100%').height('100%').scrollBar(BarState.Off).cachedCount(5)
-          .id('home-calendar-list').contentEndOffset(28)
+          .id('home-calendar-list').contentEndOffset(28 + this.bottomInset)
           .onAppear(() => { this.listReady = true; this.scrollInitially(); })
           .onDisAppear(() => { this.listReady = false; })
           .onScrollIndex((first: number) => {
@@ -235,7 +236,7 @@ export struct HomeCalendar {
         Button({ type: ButtonType.Normal }) {
           HomeIcon({ name: 'today', iconSize:24, tint: $r('app.color.on_primary_container') })
         }.width(40).height(40).padding(0).borderRadius(12).backgroundColor($r('app.color.primary_container'))
-          .shadow({ radius: 3, color: '#26000000', offsetY: 2 }).margin(20)
+          .shadow({ radius: 3, color: '#26000000', offsetY: 2 }).margin({ right: 20, bottom: 20 + this.bottomInset })
           .id('calendar-today').accessibilityText('回到今天').onClick(() => { this.onTodayRequested(); })
           .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.8, y: 0.8 })))
       }

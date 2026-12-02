@@ -1,6 +1,7 @@
 import { iconTint } from '../components/IconTint';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
-import { ColorMetrics, KeyboardAvoidMode, window } from '@kit.ArkUI';
+import { ColorMetrics, KeyboardAvoidMode, uiMaterial, window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
 import { BootstrapState, HomeState, ProfileMenu } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
@@ -121,6 +122,53 @@ struct Index {
     if (!this.ready || !this.app.privacy || !this.app.loggedIn) return 0;
     return ['settings', 'classSettings', 'about', 'accounts', 'courseColors', 'customUi', 'backgrounds', 'expScores', 'sponsors']
       .includes(this.route()) ? this.systemBottom : 0;
+  }
+
+  private systemBottomSpacer(): number {
+    if (this.isFloatingMainBottomBar()) return 0;
+    return Math.max(0, this.systemBottom - this.featureNavigationInset());
+  }
+
+  private isGlassBottomBarSupported(): boolean {
+    try {
+      if (deviceInfo.sdkApiVersion < 26) return false;
+      return uiMaterial.isImmersiveMaterialSupported();
+    } catch {
+      return false;
+    }
+  }
+
+  private effectiveBottomBarStyle(): string {
+    const style = this.home.bottomBarStyle ?? 'CLASSIC';
+    if (style === 'FLOATING_GLASS') {
+      return this.isGlassBottomBarSupported() ? 'FLOATING_GLASS' : 'CLASSIC';
+    }
+    if (style === 'FLOATING') return 'FLOATING';
+    return 'CLASSIC';
+  }
+
+  private isFloatingMainBottomBar(): boolean {
+    return this.ready && this.app.privacy && this.app.loggedIn && this.routes.length === 0 &&
+      this.effectiveBottomBarStyle() !== 'CLASSIC';
+  }
+
+  private selectedTabIndex(): number {
+    const list = this.tabs();
+    const index = list.findIndex((item: MainTab) => item.id === this.selectedTab);
+    return index >= 0 ? index : 0;
+  }
+
+  private createGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+    if (!this.isGlassBottomBarSupported()) return undefined;
+    try {
+      return new uiMaterial.ImmersiveMaterial({
+        style: uiMaterial.ImmersiveStyle.REGULAR,
+        applyShadow: true,
+        interactive: true
+      });
+    } catch {
+      return undefined;
+    }
   }
 
   private navigationBackground(): ResourceColor {
@@ -572,49 +620,160 @@ struct Index {
   }
 
   @Builder
+  private floatingTabItems(glassMode: boolean) {
+    ForEach(this.tabs(), (tab: MainTab) => {
+      Column({ space: 2 }) {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Image($rawfile('shared/' + (this.selectedTab === tab.id ? tab.selectedIcon : tab.icon) + (this.dark ? '_night' : '') + '.svg'))
+            .width(22).height(22).objectFit(ImageFit.Contain).accessibilityLevel('no')
+          if (tab.id === 'profile' && this.hasProfileUnread()) {
+            Circle().width(8).height(8).fill($r('app.color.danger')).translate({ x: 3, y: -2 })
+          }
+        }.width(22).height(22)
+        Text(tab.label).fontSize(11).lineHeight(13)
+          .fontWeight(this.selectedTab === tab.id ? 600 : FontWeight.Medium)
+          .fontColor(this.selectedTab === tab.id ? $r('app.color.primary') : $r('app.color.text_secondary'))
+          .maxLines(1)
+      }.layoutWeight(1).height('100%').borderRadius(27).justifyContent(FlexAlign.Center)
+        .backgroundColor(this.selectedTab === tab.id ? (glassMode ?
+          (this.dark ? withOpacity(Color.White, 0.18) : withOpacity($r('app.color.secondary_container'), 0.65)) :
+          withOpacity($r('app.color.secondary_container'), this.dark ? 0.85 : 0.92)) : Color.Transparent)
+        .border({
+          width: this.selectedTab === tab.id && glassMode ? 0.75 : 0,
+          color: withOpacity(Color.White, this.dark ? 0.22 : 0.55)
+        })
+        .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+        .id('main-tab-' + tab.id)
+        .onClick(() => { this.selectedTab = tab.id; }).accessibilityGroup(true)
+        .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
+    }, (tab: MainTab) => tab.id)
+  }
+
+  @Builder
+  private glassTabBarItem(tab: MainTab) {
+    Column({ space: 2 }) {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Image($rawfile('shared/' + (this.selectedTab === tab.id ? tab.selectedIcon : tab.icon) + (this.dark ? '_night' : '') + '.svg'))
+          .width(22).height(22).objectFit(ImageFit.Contain).accessibilityLevel('no')
+        if (tab.id === 'profile' && this.hasProfileUnread()) {
+          Circle().width(8).height(8).fill($r('app.color.danger')).translate({ x: 3, y: -2 })
+        }
+      }.width(22).height(22)
+      Text(tab.label).fontSize(11).lineHeight(13)
+        .fontWeight(this.selectedTab === tab.id ? 600 : FontWeight.Medium)
+        .fontColor(this.selectedTab === tab.id ? $r('app.color.primary') : $r('app.color.text_secondary'))
+        .maxLines(1)
+    }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+      .id('main-tab-' + tab.id)
+      .accessibilityGroup(true)
+      .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
+  }
+
+  @Builder
+  private floatingBottomBar() {
+    Row() {
+      Row({ space: 4 }) {
+        this.floatingTabItems(false)
+      }.width('100%').constraintSize({ maxWidth: 360 }).height(64)
+        .padding({ left: 6, right: 6, top: 5, bottom: 5 })
+        .borderRadius(32).clip(true)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .backgroundColor(withOpacity($r('app.color.container_high'), this.dark ? 0.62 : 0.72))
+        .border({ width: 0.75, color: withOpacity(this.dark ? Color.White : $r('app.color.outline'), this.dark ? 0.14 : 0.45) })
+        .shadow({ radius: 20, color: this.dark ? '#55000000' : '#24000000', offsetY: 6 })
+    }.width('100%').padding({ left: 24, right: 24, bottom: this.systemBottom + 12 })
+      .justifyContent(FlexAlign.Center).hitTestBehavior(HitTestMode.Transparent)
+  }
+
+  @Builder
+  private mainBodyContent(bottomInset: number) {
+    if (this.selectedTab === 'profile') {
+      ProfileContent({ users: this.app.users, avatar: this.app.avatar, version: this.app.version,
+        menuGroups: this.app.menuGroups ?? [], bottomInset: bottomInset,
+        onMenu: (menu: ProfileMenu) => this.openMenu(menu),
+        onNavigate: (route: string) => this.navigate(route) })
+    } else {
+      HomeContent({ home: this.home, tab: this.selectedTab, displayedWeek: this.displayedWeek,
+        bottomInset: bottomInset,
+        onNavigate: (route: string) => this.navigate(route), onRefresh: () => this.refresh(),
+        onWeek: (week: number) => this.changeWeek(week), onCopy: (text: string) => this.copyText(text),
+        onDate: (date: string) => {
+          const request: TodayDateRequest = { date: date };
+          this.client?.request('todayDate', request).catch((error: Error) => { this.error = error.message; });
+        },
+        onCalendarTitle: (title: string) => { this.calendarTitle = title; },
+        registerActions: (handler: ((action: string) => void) | undefined) => { this.homeActions = handler; },
+        registerBackHandler: (handler: (() => boolean) | undefined) => { this.homeBackHandler = handler; }
+      })
+    }
+  }
+
+  @Builder
   private mainPage() {
     Column() {
       this.mainToolbar()
       this.errorBanner()
-      if (this.selectedTab === 'profile') {
-        ProfileContent({ users: this.app.users, avatar: this.app.avatar, version: this.app.version,
-          menuGroups: this.app.menuGroups ?? [], onMenu: (menu: ProfileMenu) => this.openMenu(menu),
-          onNavigate: (route: string) => this.navigate(route) }).layoutWeight(1)
+      if (this.effectiveBottomBarStyle() === 'FLOATING_GLASS') {
+        Tabs({ barPosition: BarPosition.End, index: this.selectedTabIndex() }) {
+          ForEach(this.tabs(), (tab: MainTab) => {
+            TabContent() {
+              if (this.selectedTab === tab.id) {
+                Column() {
+                  this.mainBodyContent(this.systemBottom + 88)
+                }.width('100%').height('100%')
+              }
+            }.tabBar(this.glassTabBarItem(tab))
+          }, (tab: MainTab) => tab.id)
+        }.width('100%').layoutWeight(1)
+          .scrollable(false)
+          .animationDuration(0)
+          .barOverlap(true)
+          .barHeight(64)
+          .barFloatingStyle({
+            barSideMargin: 24,
+            barBottomMargin: this.systemBottom + 12,
+            systemMaterial: this.createGlassMaterial()
+          })
+          .onChange((index: number) => {
+            const list = this.tabs();
+            if (index >= 0 && index < list.length) {
+              this.selectedTab = list[index].id;
+            }
+          })
+      } else if (this.effectiveBottomBarStyle() === 'FLOATING') {
+        Stack({ alignContent: Alignment.Bottom }) {
+          Column() {
+            this.mainBodyContent(this.systemBottom + 88)
+          }.width('100%').height('100%')
+          this.floatingBottomBar()
+        }.width('100%').layoutWeight(1)
       } else {
-        HomeContent({ home: this.home, tab: this.selectedTab, displayedWeek: this.displayedWeek,
-          onNavigate: (route: string) => this.navigate(route), onRefresh: () => this.refresh(),
-          onWeek: (week: number) => this.changeWeek(week), onCopy: (text: string) => this.copyText(text),
-          onDate: (date: string) => {
-            const request: TodayDateRequest = { date: date };
-            this.client?.request('todayDate', request).catch((error: Error) => { this.error = error.message; });
-          },
-          onCalendarTitle: (title: string) => { this.calendarTitle = title; },
-          registerActions: (handler: ((action: string) => void) | undefined) => { this.homeActions = handler; },
-          registerBackHandler: (handler: (() => boolean) | undefined) => { this.homeBackHandler = handler; }
-        }).layoutWeight(1)
+        Column() {
+          this.mainBodyContent(0)
+        }.width('100%').layoutWeight(1)
+        Row() {
+          ForEach(this.tabs(), (tab: MainTab) => {
+            Column({ space: 4 }) {
+              Stack() {
+                Stack({ alignContent: Alignment.TopEnd }) {
+                  Image($rawfile('shared/' + (this.selectedTab === tab.id ? tab.selectedIcon : tab.icon) + (this.dark ? '_night' : '') + '.svg'))
+                    .width(24).height(24).objectFit(ImageFit.Contain).accessibilityLevel('no')
+                  if (tab.id === 'profile' && this.hasProfileUnread()) {
+                    Circle().width(8).height(8).fill($r('app.color.danger')).translate({ x: 3, y: -2 })
+                  }
+                }.width(24).height(24)
+              }.width(64).height(32).borderRadius(16)
+                .backgroundColor(this.selectedTab === tab.id ? $r('app.color.secondary_container') : Color.Transparent)
+              Text(tab.label).fontSize(12).lineHeight(15.36)
+                .fontWeight(this.selectedTab === tab.id ? 600 : FontWeight.Normal)
+                .fontColor(this.selectedTab === tab.id ? $r('app.color.primary') : $r('app.color.text_secondary'))
+            }.layoutWeight(1).height(80).justifyContent(FlexAlign.Center).id('main-tab-' + tab.id)
+              .onClick(() => { this.selectedTab = tab.id; }).accessibilityGroup(true)
+              .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
+          }, (tab: MainTab) => tab.id)
+        }.width('100%').height(80)
+          .backgroundColor(this.hasMainBackground() ? withOpacity($r('app.color.container'), this.dark ? 0.88 : 0.92) : $r('app.color.container'))
       }
-      Row() {
-        ForEach(this.tabs(), (tab: MainTab) => {
-          Column({ space: 4 }) {
-            Stack() {
-              Stack({ alignContent: Alignment.TopEnd }) {
-                Image($rawfile('shared/' + (this.selectedTab === tab.id ? tab.selectedIcon : tab.icon) + (this.dark ? '_night' : '') + '.svg'))
-                  .width(24).height(24).objectFit(ImageFit.Contain).accessibilityLevel('no')
-                if (tab.id === 'profile' && this.hasProfileUnread()) {
-                  Circle().width(8).height(8).fill($r('app.color.danger')).translate({ x: 3, y: -2 })
-                }
-              }.width(24).height(24)
-            }.width(64).height(32).borderRadius(16)
-              .backgroundColor(this.selectedTab === tab.id ? $r('app.color.secondary_container') : Color.Transparent)
-            Text(tab.label).fontSize(12).lineHeight(15.36)
-              .fontWeight(this.selectedTab === tab.id ? 600 : FontWeight.Normal)
-              .fontColor(this.selectedTab === tab.id ? $r('app.color.primary') : $r('app.color.text_secondary'))
-          }.layoutWeight(1).height(80).justifyContent(FlexAlign.Center).id('main-tab-' + tab.id)
-            .onClick(() => { this.selectedTab = tab.id; }).accessibilityGroup(true)
-            .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
-        }, (tab: MainTab) => tab.id)
-      }.width('100%').height(80)
-        .backgroundColor(this.hasMainBackground() ? withOpacity($r('app.color.container'), this.dark ? 0.88 : 0.92) : $r('app.color.container'))
     }.width('100%').height('100%')
   }
 
@@ -657,7 +816,9 @@ struct Index {
           Column() {}.width('100%').height(this.systemTop).backgroundColor(this.statusBackground())
         }
         this.currentPage()
-        Column() {}.width('100%').height(this.systemBottom - this.featureNavigationInset()).backgroundColor(this.navigationBackground())
+        if (this.systemBottomSpacer() > 0) {
+          Column() {}.width('100%').height(this.systemBottomSpacer()).backgroundColor(this.navigationBackground())
+        }
       }.width('100%').height('100%')
     }.width('100%').height('100%').backgroundColor($r('app.color.background'))
   }

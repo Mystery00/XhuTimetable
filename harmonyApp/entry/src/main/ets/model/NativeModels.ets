@@ -152,6 +152,7 @@ export interface HomeState {
   week: number;
   actualWeek: number;
   calendarEnabled: boolean;
+  bottomBarStyle?: string;
   multiAccount: boolean;
   loading: boolean;
   error: string;

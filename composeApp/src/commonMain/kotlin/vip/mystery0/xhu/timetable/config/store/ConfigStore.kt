@@ -16,7 +16,9 @@ import vip.mystery0.xhu.timetable.config.Customisable
 import vip.mystery0.xhu.timetable.model.CustomAccountTitle
 import vip.mystery0.xhu.timetable.model.CustomUi
 import vip.mystery0.xhu.timetable.model.entity.VersionChannel
+import vip.mystery0.xhu.timetable.ui.theme.BottomBarStyle
 import vip.mystery0.xhu.timetable.ui.theme.NightMode
+import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.atStartWeek
 
@@ -327,6 +329,17 @@ class ConfigStore internal constructor() {
         get() {
             val value = Store.ConfigStore.getConfiguration(nightModeKey, NightMode.AUTO.value)
             return NightMode.entries.first { it.value == value }
+        }
+
+    //底栏样式（读写时均做平台支持度校验，防止外部修改配置文件强制开启不支持的样式）
+    private val bottomBarStyleKey = "bottomBarStyle"
+    var bottomBarStyle: BottomBarStyle
+        set(value) {
+            Store.ConfigStore.setConfiguration(bottomBarStyleKey, value.coerceSupported().value)
+        }
+        get() {
+            val value = Store.ConfigStore.getConfiguration(bottomBarStyleKey, BottomBarStyle.CLASSIC.value)
+            return BottomBarStyle.parse(value).coerceSupported()
         }
 
     //开发者模式

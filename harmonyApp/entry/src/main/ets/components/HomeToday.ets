@@ -117,6 +117,7 @@ struct TodayDayButton {
 @Component
 export struct HomeToday {
   @Prop @Watch('onHomeChanged') home: HomeState = createEmptyHomeState();
+  @Prop bottomInset: number = 0;
   @StorageProp('harmonyDark') private dark: boolean = false;
   @State private refreshing: boolean = false;
   onRefresh: () => void = () => {};
@@ -203,7 +204,7 @@ export struct HomeToday {
             }.width('100%').borderRadius(20).backgroundColor(withOpacity($r('app.color.card'), this.home.todayOpacity))
               .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.35) })
           }
-          Column() {}.height(12)
+          Column() {}.height(12 + this.bottomInset)
         }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 }).alignItems(HorizontalAlign.Start)
       }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Off)
     }.width('100%').height('100%').backgroundColor(Color.Transparent).onRefreshing(this.onRefresh)

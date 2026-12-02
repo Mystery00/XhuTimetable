@@ -48,9 +48,11 @@ import vip.mystery0.xhu.timetable.repository.AggregationRepo
 import vip.mystery0.xhu.timetable.repository.CourseColorRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.repository.WidgetRepo
+import vip.mystery0.xhu.timetable.ui.theme.BottomBarStyle
 import vip.mystery0.xhu.timetable.ui.theme.ColorPool
 import vip.mystery0.xhu.timetable.ui.theme.XhuColor
 import vip.mystery0.xhu.timetable.ui.theme.XhuImages
+import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
 import vip.mystery0.xhu.timetable.utils.asInstant
 import vip.mystery0.xhu.timetable.utils.asLocalDateTime
 import vip.mystery0.xhu.timetable.utils.atStartWeek
@@ -162,6 +164,9 @@ class MainViewModel : ComposeViewModel() {
     private val _enableCalendarView = MutableStateFlow(false)
     val enableCalendarView: StateFlow<Boolean> = _enableCalendarView
 
+    private val _bottomBarStyle = MutableStateFlow(GlobalConfigStore.bottomBarStyle.coerceSupported())
+    val bottomBarStyle: StateFlow<BottomBarStyle> = _bottomBarStyle
+
     private val _showStatus = MutableStateFlow(false)
     val showStatus: StateFlow<Boolean> = _showStatus
 
@@ -212,6 +217,7 @@ class MainViewModel : ComposeViewModel() {
     private suspend fun loadFromConfig() {
         _multiAccountMode.value = getConfigStore { multiAccountMode }
         _enableCalendarView.value = getConfigStore { enableCalendarView && !multiAccountMode }
+        _bottomBarStyle.value = getConfigStore { bottomBarStyle }.coerceSupported()
         _showStatus.value = getConfigStore { showStatus }
         _showTomorrowCourse.value =
             getConfigStore { showTomorrowCourseTime }?.let { LocalTime.now() > it } ?: false

@@ -3,6 +3,8 @@ package vip.mystery0.xhu.timetable.ui.component
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import vip.mystery0.xhu.timetable.ui.screen.calendarActions
 import vip.mystery0.xhu.timetable.ui.screen.calendarContent
@@ -80,3 +82,9 @@ internal fun tabOfWhenDisableCalendar(index: Int): Tab = when (index) {
 typealias TabTitle = @Composable () -> Unit
 typealias TabAction = @Composable RowScope.() -> Boolean
 typealias TabContent = @Composable ColumnScope.() -> Unit
+
+/**
+ * 悬浮底栏模式下，提供给各一级 Tab 页的底部安全留白高度（包含导航栏手势区 + 悬浮胶囊高度），
+ * 以便滚动内容能够穿透到底栏背后，同时滚动到底部时最后一项不被底栏遮挡。
+ */
+val LocalMainBottomBarInset = compositionLocalOf { 0.dp }

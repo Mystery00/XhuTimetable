@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -72,6 +73,7 @@ import vip.mystery0.xhu.timetable.ui.navigation.RouteCustomUi
 import vip.mystery0.xhu.timetable.ui.navigation.navigateAndSave
 import vip.mystery0.xhu.timetable.ui.theme.XhuIcons
 import vip.mystery0.xhu.timetable.ui.theme.showNightModeSelectList
+import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.copyToClipboard
 import vip.mystery0.xhu.timetable.viewmodel.SettingsViewModel
@@ -83,8 +85,11 @@ fun SettingsScreen() {
     val uriHandler = LocalUriHandler.current
 
     val nightMode by viewModel.nightMode.collectAsState()
+    val bottomBarStyle by viewModel.bottomBarStyle.collectAsState()
+    val supportedBottomBarStyleList = supportedBottomBarStyles()
     val scope = rememberCoroutineScope()
     val nightModeDialog = rememberXhuDialogState()
+    val bottomBarStyleDialog = rememberXhuDialogState()
     val resetSplashBgDialog = rememberXhuDialogState()
     val resetPoemsTokenDialog = rememberXhuDialogState()
     val revokePrivacyDialog = rememberXhuDialogState()
@@ -139,6 +144,20 @@ fun SettingsScreen() {
                     subtitle = { Text("当前：${nightMode.title}") },
                     onClick = { nightModeDialog.show() }
                 )
+                if (supportedBottomBarStyleList.size > 1) {
+                    XhuSettingsMenuLink(
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Dock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        title = { Text("底栏样式") },
+                        subtitle = { Text("当前：${bottomBarStyle.title}") },
+                        onClick = { bottomBarStyleDialog.show() }
+                    )
+                }
                 XhuSettingsMenuLink(
                     icon = {
                         Icon(
@@ -471,6 +490,18 @@ fun SettingsScreen() {
         itemLabel = { it.title },
         onSelect = { _, select -> viewModel.updateNightMode(select) },
     )
+
+    if (supportedBottomBarStyleList.size > 1) {
+        XhuSingleSelectDialog(
+            state = bottomBarStyleDialog,
+            title = "底栏样式",
+            options = supportedBottomBarStyleList,
+            selectedIndex = supportedBottomBarStyleList.indexOf(bottomBarStyle).coerceAtLeast(0),
+            itemLabel = { it.title },
+            itemSubtitle = { it.subtitle },
+            onSelect = { _, select -> viewModel.updateBottomBarStyle(select) },
+        )
+    }
 
     XhuConfirmDialog(
         state = resetSplashBgDialog,

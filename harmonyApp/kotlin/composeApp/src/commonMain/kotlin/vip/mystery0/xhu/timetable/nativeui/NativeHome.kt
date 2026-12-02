@@ -11,6 +11,7 @@ import vip.mystery0.xhu.timetable.config.store.getConfigStore
 import vip.mystery0.xhu.timetable.model.WeekCourseView
 import vip.mystery0.xhu.timetable.model.response.CalendarDayItemType
 import vip.mystery0.xhu.timetable.ui.theme.CourseColorHelper
+import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.formatChina
 import vip.mystery0.xhu.timetable.viewmodel.CalendarSheetItem
@@ -21,6 +22,7 @@ suspend fun homeSnapshot(model: MainViewModel): JsonObject {
     val background = getConfigStore { backgroundImage?.absolutePath() ?: "main_bg.png" }
     val showStatus = getConfigStore { showStatus }
     val hideBackgroundInDark = getConfigStore { disableBackgroundWhenNight }
+    val bottomBarStyle = getConfigStore { bottomBarStyle }.coerceSupported()
     val showPoemTranslation = getConfigStore { PoemsStore.showPoemsTranslate }
     return buildJsonObject {
         put("title", model.selectedTodayHeaderText.value)
@@ -38,6 +40,7 @@ suspend fun homeSnapshot(model: MainViewModel): JsonObject {
         put("week", model.week.value)
         put("actualWeek", model.actualCurrentWeek.value)
         put("calendarEnabled", model.enableCalendarView.value)
+        put("bottomBarStyle", bottomBarStyle.name)
         put("multiAccount", model.multiAccountMode.value)
         put("loading", model.loading.value)
         put("error", model.errorMessage.value)

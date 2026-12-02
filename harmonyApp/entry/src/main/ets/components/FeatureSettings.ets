@@ -9,6 +9,7 @@ import { withOpacity } from './AppComponents';
 import { iconTint } from './IconTint';
 
 const roundedSettingIcons: Record<string, string> = {
+  'bottomBarStyle': 'settings_dock.svg',
   'showTomorrowCourseTime': 'settings_auto_mode.svg',
   'showPoemsTranslate': 'settings_translate.svg',
   'resetPoemsToken': 'settings_refresh.svg',

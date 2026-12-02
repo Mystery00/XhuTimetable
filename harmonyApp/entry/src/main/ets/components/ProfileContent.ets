@@ -13,6 +13,7 @@ export struct ProfileContent {
   @Prop users: UserSummary[] = [];
   @Prop avatar: string = '';
   @Prop menuGroups: ProfileMenu[][] = [];
+  @Prop bottomInset: number = 0;
   version: string = '';
   onNavigate: (route: string) => void = () => {};
   onMenu: (menu: ProfileMenu) => void = () => {};
@@ -167,7 +168,7 @@ export struct ProfileContent {
         }
         ForEach(this.remainingGroups(), (group: ProfileMenu[]) => { this.menuGroup(group) },
           (group: ProfileMenu[]) => JSON.stringify(group))
-        Blank().height(8)
+        Blank().height(8 + this.bottomInset)
       }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 })
     }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Off).backgroundColor($r('app.color.background'))
   }

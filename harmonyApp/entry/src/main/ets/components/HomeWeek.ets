@@ -97,6 +97,7 @@ struct HomeWeekGrid {
   @Prop cellRadius: number = 4;
   @Prop textSize: number = 10;
   @Prop cellOpacity: number = 0.8;
+  @Prop bottomInset: number = 0;
   @StorageProp('harmonyDark') private dark: boolean = false;
   onSelect: (items: DisplayItem[]) => void = () => {};
   private days: number[] = [1, 2, 3, 4, 5, 6, 7];
@@ -218,7 +219,7 @@ struct HomeWeekGrid {
                 }, (cell: WeekCell) => cell.day + ':' + cell.start + ':' + cell.span + ':' + JSON.stringify(cell))
               }.layoutWeight(1).height(this.cellHeight * 11)
             }, (day: number) => day.toString())
-          }.width('100%').padding({ bottom: 12 }).alignItems(VerticalAlign.Top)
+          }.width('100%').padding({ bottom: 12 + this.bottomInset }).alignItems(VerticalAlign.Top)
         }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Off)
       } else {
         Column() {
@@ -238,6 +239,7 @@ export struct HomeWeek {
   @Prop cellRadius: number = 4;
   @Prop textSize: number = 10;
   @Prop cellOpacity: number = 0.8;
+  @Prop bottomInset: number = 0;
   onWeek: (week: number) => void = () => {};
   onSelect: (items: DisplayItem[]) => void = () => {};
   onRefresh: () => void = () => {};
@@ -282,7 +284,7 @@ export struct HomeWeek {
         Swiper(this.pager) {
           ForEach(this.pages, (page: WeekPage) => {
             HomeWeekGrid({ page: page, classTimeSlots: this.classTimeSlots, cellHeight: this.cellHeight, cellRadius: this.cellRadius,
-              textSize: this.textSize, cellOpacity: this.cellOpacity, onSelect: this.onSelect })
+              textSize: this.textSize, cellOpacity: this.cellOpacity, bottomInset: this.bottomInset, onSelect: this.onSelect })
           }, (page: WeekPage) => page.week + ':' + JSON.stringify(page))
         }.index(this.initialIndex).loop(false).indicator(false).cachedCount(1).duration(240)
           .width('100%').height('100%').onAreaChange((_old: Area, area: Area) => { this.pagerWidth = Number(area.width); })

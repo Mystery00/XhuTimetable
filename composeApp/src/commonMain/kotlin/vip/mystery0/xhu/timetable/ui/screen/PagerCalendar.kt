@@ -74,6 +74,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.config.store.Formatter
 import vip.mystery0.xhu.timetable.model.WeekCourseView
 import vip.mystery0.xhu.timetable.model.response.CalendarDayItemType
+import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.TabAction
 import vip.mystery0.xhu.timetable.ui.component.TabContent
 import vip.mystery0.xhu.timetable.ui.component.TabTitle
@@ -207,6 +208,7 @@ val calendarContent: TabContent = @Composable {
         }
     }
 
+    val bottomInset = LocalMainBottomBarInset.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -215,7 +217,7 @@ val calendarContent: TabContent = @Composable {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
+            contentPadding = PaddingValues(bottom = 28.dp + bottomInset),
         ) {
             calendarList.forEach { sheetWeek ->
                 item(key = "week_header_${sheetWeek.weekNum}") {
@@ -267,7 +269,7 @@ val calendarContent: TabContent = @Composable {
             exit = fadeOut() + scaleOut(),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(20.dp),
+                .padding(end = 20.dp, bottom = 20.dp + bottomInset),
         ) {
             SmallFloatingActionButton(
                 onClick = {

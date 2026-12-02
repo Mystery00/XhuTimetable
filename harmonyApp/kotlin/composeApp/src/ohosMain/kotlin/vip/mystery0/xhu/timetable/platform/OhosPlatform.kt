@@ -18,16 +18,19 @@ data class OhosAppInfo(
     val manufacturer: String,
     val model: String,
     val networkConnected: Boolean,
+    val glassBottomBarSupported: Boolean = false,
 )
 
 object OhosPlatform {
     lateinit var info: OhosAppInfo
         private set
     var networkConnected = true
+    val glassBottomBarSupported: Boolean
+        get() = if (::info.isInitialized) info.glassBottomBarSupported else false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun initialize(json: String) {
-        info = Json.decodeFromString<OhosAppInfo>(json)
+        info = Json { ignoreUnknownKeys = true }.decodeFromString<OhosAppInfo>(json)
         networkConnected = info.networkConnected
     }
 

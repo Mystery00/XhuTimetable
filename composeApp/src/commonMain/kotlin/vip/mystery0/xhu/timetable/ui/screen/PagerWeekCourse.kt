@@ -99,6 +99,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.model.CustomUi
 import vip.mystery0.xhu.timetable.model.WeekCourseView
+import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.StateScreen
 import vip.mystery0.xhu.timetable.ui.component.TabAction
 import vip.mystery0.xhu.timetable.ui.component.TabContent
@@ -382,11 +383,12 @@ private fun WeekPageGrid(
             )
         } else {
             val scrollState = rememberScrollState()
+            val bottomInset = LocalMainBottomBarInset.current
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp + bottomInset),
             ) {
                 // 左侧固定宽度节次与起止时间列，避免窄屏或系统字体放大导致时间截断
                 Column(
