@@ -9,6 +9,7 @@ struct iOSApp: App {
     init() {
         HelperKt.callAppInit()
         NativeGlassBottomBarFactory.register()
+        NativeSystemAppearanceHandler.register()
     }
     var body: some Scene {
         WindowGroup {

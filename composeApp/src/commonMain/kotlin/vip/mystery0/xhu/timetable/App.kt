@@ -5,10 +5,14 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import coil3.ImageLoader
@@ -57,77 +61,88 @@ fun App(startRoute: Nav) {
     }
     val navController = rememberNavController()
     XhuTimetableTheme {
-        SetSystemAppearance(isDark = isDarkMode())
+        val backgroundColor = MaterialTheme.colorScheme.background
+        SetSystemAppearance(
+            isDark = isDarkMode(),
+            backgroundColor = backgroundColor,
+        )
         CompositionLocalProvider(LocalNavController provides navController) {
-            NavHost(
-                navController = navController,
-                startDestination = startRoute,
-                enterTransition = {
-                    fadeIn(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    ) + slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        initialOffset = { it / 8 },
-                    )
-                },
-                exitTransition = {
-                    fadeOut(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    ) + slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        targetOffset = { it / 12 },
-                    )
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        initialOffset = { it / 12 },
-                    ) + fadeIn(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    )
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        targetOffset = { it / 8 },
-                    ) + fadeOut(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    )
-                },
-                predictivePopEnterTransition = { swipeEdge ->
-                    val direction = if (swipeEdge == SWIPE_EDGE_RIGHT) {
-                        AnimatedContentTransitionScope.SlideDirection.Start
-                    } else {
-                        AnimatedContentTransitionScope.SlideDirection.End
-                    }
-                    slideIntoContainer(
-                        direction,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        initialOffset = { it / 12 },
-                    ) + fadeIn(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    )
-                },
-                predictivePopExitTransition = { swipeEdge ->
-                    val direction = if (swipeEdge == SWIPE_EDGE_RIGHT) {
-                        AnimatedContentTransitionScope.SlideDirection.Start
-                    } else {
-                        AnimatedContentTransitionScope.SlideDirection.End
-                    }
-                    slideOutOfContainer(
-                        direction,
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
-                        targetOffset = { it / 8 },
-                    ) + fadeOut(
-                        animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
-                    )
-                },
-                builder = Navs,
-            )
+            // 为 NavHost 提供与当前主题一致的不透明底板，避免系统日间/应用深色时转场淡入淡出露出白色窗口底色
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = backgroundColor,
+            ) {
+                NavHost(
+                    modifier = Modifier.fillMaxSize(),
+                    navController = navController,
+                    startDestination = startRoute,
+                    enterTransition = {
+                        fadeIn(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        ) + slideIntoContainer(
+                            AnimatedContentTransitionScope.SlideDirection.Start,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            initialOffset = { it / 8 },
+                        )
+                    },
+                    exitTransition = {
+                        fadeOut(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        ) + slideOutOfContainer(
+                            AnimatedContentTransitionScope.SlideDirection.Start,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            targetOffset = { it / 12 },
+                        )
+                    },
+                    popEnterTransition = {
+                        slideIntoContainer(
+                            AnimatedContentTransitionScope.SlideDirection.End,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            initialOffset = { it / 12 },
+                        ) + fadeIn(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        )
+                    },
+                    popExitTransition = {
+                        slideOutOfContainer(
+                            AnimatedContentTransitionScope.SlideDirection.End,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            targetOffset = { it / 8 },
+                        ) + fadeOut(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        )
+                    },
+                    predictivePopEnterTransition = { swipeEdge ->
+                        val direction = if (swipeEdge == SWIPE_EDGE_RIGHT) {
+                            AnimatedContentTransitionScope.SlideDirection.Start
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.End
+                        }
+                        slideIntoContainer(
+                            direction,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            initialOffset = { it / 12 },
+                        ) + fadeIn(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        )
+                    },
+                    predictivePopExitTransition = { swipeEdge ->
+                        val direction = if (swipeEdge == SWIPE_EDGE_RIGHT) {
+                            AnimatedContentTransitionScope.SlideDirection.Start
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.End
+                        }
+                        slideOutOfContainer(
+                            direction,
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing),
+                            targetOffset = { it / 8 },
+                        ) + fadeOut(
+                            animationSpec = tween(NAV_ANIM_DURATION, easing = FastOutSlowInEasing)
+                        )
+                    },
+                    builder = Navs,
+                )
+            }
         }
     }
 }
