@@ -1,7 +1,7 @@
 {
   "modelVersion": "26.0.0",
   "name": "xhu-timetable-harmony",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "西瓜课表鸿蒙预览版",
   "dependencies": {},
   "devDependencies": {
