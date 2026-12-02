@@ -8,14 +8,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassDefaults
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.material3.material3
+import vip.mystery0.xhu.timetable.ui.theme.isDarkMode
 
 @Composable
 internal actual fun PlatformGlassFloatingBottomBar(
@@ -39,8 +43,29 @@ internal actual fun PlatformGlassFloatingBottomBar(
         return
     }
 
-    val glassStyle = GlassStyle.regular.material3().then {
-        shape(FloatingCapsuleShape)
+    val isDark = isDarkMode()
+    // Haze 的 GlassStyle.regular 默认按系统 LocalConfiguration.uiMode 切换明暗预设；
+    // 当系统与应用深浅色不一致时，显式按应用 isDarkMode() 覆盖全部明暗光学参数。
+    val baseGlassStyle = GlassStyle.regular.material3()
+    val glassStyle = remember(baseGlassStyle, isDark) {
+        baseGlassStyle.then {
+            shape(FloatingCapsuleShape)
+            if (isDark) {
+                specularIntensity(0.38f)
+                edgeShadow(Color.Black.copy(alpha = 0.32f))
+                ambientResponse(0.08f)
+                contrast(0.08f)
+                whitePoint(-0.22f)
+                chromaMultiplier(1.1f)
+            } else {
+                specularIntensity(0.48f)
+                edgeShadow(GlassDefaults.edgeShadow)
+                ambientResponse(0.15f)
+                contrast(0f)
+                whitePoint(0.55f)
+                chromaMultiplier(1.5f)
+            }
+        }
     }
 
     Box(
