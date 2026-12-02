@@ -809,11 +809,9 @@ export struct FeatureList {
             .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0, y: 0 })).animation({ duration: 180 }))
         } else if (this.route === 'backgrounds') {
           Button({ type: ButtonType.Normal }) {
-            Row({ space: 12 }) {
-              Shape() {
-                Path().commands('M1 6a1 1 0 0 0-1 1v13c0 1.1.9 2 2 2h17a1 1 0 0 0 0-2H2V7a1 1 0 0 0-1-1zM22 4h-8l-2-2H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM7 15l3.5-4.5 2.5 3.01L16.5 9l4.5 6H7z')
-                  .fill($r('app.color.on_primary_container'))
-              }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(24).height(24).accessibilityLevel('no')
+            Row({ space: 10 }) {
+              Image($rawfile('perm_media.svg')).width(22).height(22)
+                .fillColor($r('app.color.on_primary_container')).accessibilityLevel('no')
               Text('相册选取').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.on_primary_container'))
             }
           }.height(56).padding({ left: 16, right: 20 }).backgroundColor($r('app.color.primary_container')).borderRadius(16)
