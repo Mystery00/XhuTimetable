@@ -1,5 +1,3 @@
-import { iconTint } from './IconTint';
-
 @Component
 export struct HomeIcon {
   @Prop name: string = 'clock';
@@ -14,7 +12,7 @@ export struct HomeIcon {
 
   build() {
     Image(this.source()).width(this.iconSize).height(this.iconSize).objectFit(ImageFit.Contain)
-      .colorFilter(iconTint(this.tint)).accessibilityLevel('no')
+      .fillColor(this.tint).accessibilityLevel('no')
   }
 }
 

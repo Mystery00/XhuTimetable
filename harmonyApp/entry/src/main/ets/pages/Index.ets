@@ -1,4 +1,3 @@
-import { iconTint } from '../components/IconTint';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { ColorMetrics, KeyboardAvoidMode, uiMaterial, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -580,7 +579,7 @@ struct Index {
               .width(48).height(64).justifyContent(FlexAlign.Center)
           }
           Button({ type: ButtonType.Circle }) {
-            Image($rawfile('toolbar_add.svg')).width(24).height(24).colorFilter(iconTint($r('app.color.text_secondary')))
+            Image($rawfile('toolbar_add.svg')).width(24).height(24).fillColor($r('app.color.text_secondary'))
           }.width(48).height(48).backgroundColor(Color.Transparent).id('main-add')
             .accessibilityText('添加自定义课程或事项').onClick(() => this.homeActions?.('add'))
         } else if (this.selectedTab === 'week' || this.selectedTab === 'calendar') {
@@ -595,7 +594,7 @@ struct Index {
           if (this.selectedTab === 'calendar') {
             Button({ type: ButtonType.Circle }) {
               Stack({ alignContent: Alignment.TopEnd }) {
-                Image($rawfile('shared/ic_practical_course.svg')).width(24).height(24).colorFilter(iconTint($r('app.color.text_primary')))
+                Image($rawfile('shared/ic_practical_course.svg')).width(24).height(24).fillColor($r('app.color.text_primary'))
                 if (this.home.practical.length > 0) {
                   Text(this.home.practical.length.toString()).fontSize(11).fontColor($r('app.color.on_secondary_container'))
                     .backgroundColor($r('app.color.secondary_container')).padding({ left: 4, right: 4 })
@@ -609,7 +608,7 @@ struct Index {
             if (this.home.loading) {
               LoadingProgress().width(24).height(24).color($r('app.color.text_primary'))
             } else {
-              Image($rawfile('shared/ic_sync.svg')).width(24).height(24).colorFilter(iconTint($r('app.color.text_primary')))
+              Image($rawfile('shared/ic_sync.svg')).width(24).height(24).fillColor($r('app.color.text_primary'))
             }
           }.width(48).height(48).backgroundColor(Color.Transparent).enabled(!this.home.loading)
             .id('main-refresh').accessibilityText('刷新课表').onClick(() => this.refresh())

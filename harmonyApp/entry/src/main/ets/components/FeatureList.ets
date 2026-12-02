@@ -1,4 +1,3 @@
-import { iconTint } from './IconTint';
 import { AcademicOptions, DetailField, DisplayItem, ListResult, SelectOption, UserSummary, ItemAction } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
 import { FeatureEditorRequest, FeatureKindRequest, FeatureQueryRequest, FeatureSaveRequest,
@@ -622,7 +621,7 @@ export struct FeatureList {
         if (this.error.length > 0) { Text(this.error).fontSize(12).fontColor($r('app.color.danger')).width('100%') }
         Button({ type: ButtonType.Normal }) {
           Row({ space: 6 }) {
-            Image($rawfile('shared/ic_action_search.svg')).width(18).height(18).colorFilter(iconTint($r('app.color.on_primary'))).accessibilityLevel('no')
+            Image($rawfile('shared/ic_action_search.svg')).width(18).height(18).fillColor($r('app.color.on_primary')).accessibilityLevel('no')
             Text(this.loading ? '查询中…' : (this.route === 'rooms' ? '开始查询' : '查询课程'))
               .fontSize(14).fontWeight(600).fontColor($r('app.color.on_primary'))
           }

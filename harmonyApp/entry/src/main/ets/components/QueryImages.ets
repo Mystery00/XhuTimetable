@@ -1,4 +1,3 @@
-import { iconTint } from './IconTint';
 import { DisplayItem } from '../model/NativeModels';
 import { localImage, withOpacity } from './AppComponents';
 import { FeatureError } from './FeatureControls';
@@ -19,7 +18,7 @@ export struct BackgroundGallery {
             if (item.selected) {
               Stack() {
                 Circle().width(36).height(36).fill($r('app.color.primary'))
-                Image($rawfile('shared/ic_action_done.svg')).width(20).height(20).colorFilter(iconTint($r('app.color.on_primary')))
+                Image($rawfile('shared/ic_action_done.svg')).width(20).height(20).fillColor($r('app.color.on_primary'))
               }.width('100%').height('100%').backgroundColor('#40000000')
             }
           }.width('100%').aspectRatio(9 / 16).borderRadius(16).clip(true)

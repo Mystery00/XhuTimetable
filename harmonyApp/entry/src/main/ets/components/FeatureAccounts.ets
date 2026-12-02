@@ -1,4 +1,3 @@
-import { iconTint } from './IconTint';
 import { BootstrapState, UserSummary } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
 import { FeatureAccountRequest, FeatureAvatarRequest, FeatureSettingRequest } from './FeatureContracts';
@@ -324,7 +323,7 @@ export struct FeatureAccounts {
               this.groupTitle('多账号显示')
               Column() {
                 Row({ space: 16 }) {
-                  Image($rawfile('shared/ic_action_multi_user.svg')).width(24).height(24).colorFilter(iconTint($r('app.color.text_primary')))
+                  Image($rawfile('shared/ic_action_multi_user.svg')).width(24).height(24).fillColor($r('app.color.text_primary'))
                   Column({ space: 4 }) {
                     Text('多账号模式').fontSize(16).fontColor($r('app.color.text_primary'))
                     Text('同时展示所有已登录账号的课程安排').fontSize(12).fontColor($r('app.color.text_secondary'))

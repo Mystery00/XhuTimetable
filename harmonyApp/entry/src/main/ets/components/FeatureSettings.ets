@@ -6,7 +6,6 @@ import { SettingDateDialog, SettingTimeDialog } from './DateTimeDialogs';
 import { ProfilePageHeader } from './ProfileUiControls';
 import { dialogWidth } from './DialogLayout';
 import { withOpacity } from './AppComponents';
-import { iconTint } from './IconTint';
 
 const roundedSettingIcons: Record<string, string> = {
   'bottomBarStyle': 'settings_dock.svg',
@@ -176,7 +175,7 @@ export struct FeatureSettings {
     Row({ space: 16 }) {
       Row({ space: 16 }) {
         Image($rawfile(roundedSettingIcons[item.key] ?? ('shared/' + (item.icon || 'ic_settings') + '.svg')))
-          .width(24).height(24).colorFilter(iconTint($r('app.color.text_primary'))).accessibilityLevel('no')
+          .width(24).height(24).fillColor($r('app.color.text_primary')).accessibilityLevel('no')
         Column({ space: 4 }) {
           Text(item.title).fontSize(16).fontColor($r('app.color.text_primary')).width('100%')
           if (this.summary(item).length > 0) {

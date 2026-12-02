@@ -1,4 +1,3 @@
-import { iconTint } from './IconTint';
 import { DisplayItem, WeekCell, WeekOverview, WeekPage, WeekTimeSlot } from '../model/NativeModels';
 import { isNonCurrentCourseColor, NativeEmpty, readableCourseText, weekCellContainer, withOpacity } from './AppComponents';
 import { HomeIcon } from './HomeWidgets';
@@ -81,7 +80,7 @@ export struct HomeWeekTitle {
       }.height((21 + 14 * ((this.oldBadge ? 1 - this.progress : 0) + (this.showBadge ? this.progress : 0))) + 'fp')
         .clip(true)
       Image($rawfile('toolbar_chevron.svg')).width(18).height(18)
-        .colorFilter(iconTint($r('app.color.text_secondary'))).accessibilityLevel('no')
+        .fillColor($r('app.color.text_secondary')).accessibilityLevel('no')
     }.constraintSize({ minWidth: 104 }).justifyContent(FlexAlign.Center)
       .padding({ left: 14, right: 14, top: 5, bottom: 5 }).borderRadius(14)
       .backgroundColor(withOpacity($r('app.color.container_high'), 0.72)).id('main-week-picker')
