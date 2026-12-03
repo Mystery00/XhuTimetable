@@ -26,6 +26,7 @@ struct iOSApp: App {
         IosCrashHandlerKt.installIosCrashHandler()
         installNativeExceptionHandler()
         NetworkMonitor.start()
+        NativeCalendarBridge.register()
         NativeGlassBottomBarFactory.register()
         NativeSystemAppearanceHandler.register()
     }

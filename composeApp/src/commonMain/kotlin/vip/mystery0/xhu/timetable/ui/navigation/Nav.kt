@@ -14,6 +14,7 @@ import vip.mystery0.xhu.timetable.ui.screen.CustomCourseColorScreen
 import vip.mystery0.xhu.timetable.ui.screen.CustomCourseScreen
 import vip.mystery0.xhu.timetable.ui.screen.CustomThingScreen
 import vip.mystery0.xhu.timetable.ui.screen.CustomUiScreen
+import vip.mystery0.xhu.timetable.ui.screen.ExportCalendarScreen
 import vip.mystery0.xhu.timetable.ui.screen.FeedbackScreen
 import vip.mystery0.xhu.timetable.ui.screen.FreeCourseRoomScreen
 import vip.mystery0.xhu.timetable.ui.screen.InitScreen
@@ -59,6 +60,9 @@ object RouteAccountManagement : Nav
 
 @Serializable
 object RouteClassSettings : Nav
+
+@Serializable
+object RouteExportCalendar : Nav
 
 @Serializable
 object RouteCustomCourseColor : Nav
@@ -118,6 +122,7 @@ val Navs: NavGraphBuilder.() -> Unit = {
     composable<RouteQueryExpScore> { QueryExpScoreScreen() }
     composable<RouteAccountManagement> { AccountManagementScreen() }
     composable<RouteClassSettings> { ClassSettingsScreen() }
+    composable<RouteExportCalendar> { ExportCalendarScreen() }
     composable<RouteCustomCourseColor> { CustomCourseColorScreen() }
     composable<RouteSettings> { SettingsScreen() }
     composable<RouteCustomUi> { CustomUiScreen() }

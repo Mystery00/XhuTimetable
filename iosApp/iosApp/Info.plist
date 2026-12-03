@@ -10,5 +10,9 @@
 	<string>$(JPUSH_APPKEY)</string>
 	<key>JPUSH_CHANNEL</key>
 	<string>$(JPUSH_CHANNEL)</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>用于将课表与考试日程导出到系统日历，并管理已导出的课表日历</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>用于将课表与考试日程导出到系统日历，并管理已导出的课表日历</string>
 </dict>
 </plist>
