@@ -130,7 +130,6 @@ fun AccountManagementScreen() {
     val customAvatar by viewModel.customAvatar.collectAsState()
     var multiAccountEnabled by remember { mutableStateOf(GlobalConfigStore.multiAccountMode) }
     var showAvatarSheet by remember { mutableStateOf(false) }
-    var pendingLaunchAvatarPicker by remember { mutableStateOf(false) }
 
     val imageCropper = rememberImageCropper()
     val pickerLauncher = rememberFilePickerLauncher(FileKitType.Image) { imageFile ->
@@ -157,15 +156,6 @@ fun AccountManagementScreen() {
                     showToast("自定义头像已更新")
                 }
             }
-        }
-    }
-
-    LaunchedEffect(showAvatarSheet, pendingLaunchAvatarPicker) {
-        if (!showAvatarSheet && pendingLaunchAvatarPicker) {
-            pendingLaunchAvatarPicker = false
-            // 等待底部弹窗完成关闭动画后再拉起系统相册，避免 iOS 端连续 Modal 切换冲突
-            delay(150)
-            pickerLauncher.launch()
         }
     }
 
@@ -472,7 +462,11 @@ fun AccountManagementScreen() {
             },
             onPickFromGallery = {
                 showAvatarSheet = false
-                pendingLaunchAvatarPicker = true
+                scope.safeLaunch(Dispatchers.Main) {
+                    // 等待底部弹窗关闭后再拉起系统相册，避免 iOS 端连续 Modal 切换冲突
+                    delay(250)
+                    pickerLauncher.launch()
+                }
             },
             onResetDefault = {
                 resetAvatarConfirmDialog.show()
