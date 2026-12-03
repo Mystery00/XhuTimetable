@@ -73,19 +73,19 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import co.touchlab.kermit.Logger
 import com.attafitamim.krop.core.crop.AspectRatio
 import com.attafitamim.krop.core.crop.CropError
 import com.attafitamim.krop.core.crop.CropResult
 import com.attafitamim.krop.core.crop.crop
 import com.attafitamim.krop.core.crop.cropperStyle
 import com.attafitamim.krop.core.crop.rememberImageCropper
-import com.attafitamim.krop.filekit.ImageFormat
-import com.attafitamim.krop.filekit.encodeToByteArray
 import com.attafitamim.krop.filekit.toImageSrc
-import com.attafitamim.krop.ui.ImageCropperDialog
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -98,9 +98,11 @@ import vip.mystery0.xhu.timetable.model.AccountTitleTemplate
 import vip.mystery0.xhu.timetable.model.CustomAccountTitle
 import vip.mystery0.xhu.timetable.model.Gender
 import vip.mystery0.xhu.timetable.model.event.EventType
+import vip.mystery0.xhu.timetable.ui.component.XhuImageCropperOverlay
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuConfirmDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuTemplateInputDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.rememberXhuDialogState
+import vip.mystery0.xhu.timetable.ui.component.encodeToJpegByteArray
 import vip.mystery0.xhu.timetable.ui.component.preference.ConfigSettingsCheckbox
 import vip.mystery0.xhu.timetable.ui.component.preference.XhuSettingsGroup
 import vip.mystery0.xhu.timetable.ui.component.preference.XhuSettingsMenuLink
@@ -128,20 +130,42 @@ fun AccountManagementScreen() {
     val customAvatar by viewModel.customAvatar.collectAsState()
     var multiAccountEnabled by remember { mutableStateOf(GlobalConfigStore.multiAccountMode) }
     var showAvatarSheet by remember { mutableStateOf(false) }
+    var pendingLaunchAvatarPicker by remember { mutableStateOf(false) }
 
     val imageCropper = rememberImageCropper()
     val pickerLauncher = rememberFilePickerLauncher(FileKitType.Image) { imageFile ->
         val image = imageFile ?: return@rememberFilePickerLauncher
-        scope.safeLaunch(Dispatchers.Main) {
-            when (val result = imageCropper.crop(image.toImageSrc())) {
+        scope.safeLaunch(
+            context = Dispatchers.Main,
+            onException = {
+                Logger.w("custom avatar image process failed", it)
+                showToast("图片处理失败，请重试")
+                true
+            },
+        ) {
+            val imageSrc = withContext(Dispatchers.Default) { image.toImageSrc() }
+            if (imageSrc == null) {
+                showToast("无法读取所选图片")
+                return@safeLaunch
+            }
+            when (val result = imageCropper.crop(imageSrc)) {
                 CropResult.Cancelled -> {}
                 is CropError -> showToast("图片裁剪失败")
                 is CropResult.Success -> {
-                    val bytes = result.bitmap.encodeToByteArray(ImageFormat.JPEG)
+                    val bytes = result.bitmap.encodeToJpegByteArray()
                     viewModel.saveCustomAvatar(bytes)
                     showToast("自定义头像已更新")
                 }
             }
+        }
+    }
+
+    LaunchedEffect(showAvatarSheet, pendingLaunchAvatarPicker) {
+        if (!showAvatarSheet && pendingLaunchAvatarPicker) {
+            pendingLaunchAvatarPicker = false
+            // 等待底部弹窗完成关闭动画后再拉起系统相册，避免 iOS 端连续 Modal 切换冲突
+            delay(150)
+            pickerLauncher.launch()
         }
     }
 
@@ -157,7 +181,8 @@ fun AccountManagementScreen() {
         viewModel.init()
     }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -382,6 +407,18 @@ fun AccountManagementScreen() {
         }
     }
 
+        val cropState = imageCropper.cropState
+        if (cropState != null) {
+            XhuImageCropperOverlay(
+                state = cropState,
+                style = cropperStyle(
+                    shapes = emptyList(),
+                    aspects = listOf(AspectRatio(1, 1)),
+                ),
+            )
+        }
+    }
+
     val accountTokens = listOf(
         "学号" to "{${AccountTitleTemplate.STUDENT_NO.tpl}}",
         "姓名" to "{${AccountTitleTemplate.NAME.tpl}}",
@@ -435,7 +472,7 @@ fun AccountManagementScreen() {
             },
             onPickFromGallery = {
                 showAvatarSheet = false
-                pickerLauncher.launch()
+                pendingLaunchAvatarPicker = true
             },
             onResetDefault = {
                 resetAvatarConfirmDialog.show()
@@ -455,17 +492,6 @@ fun AccountManagementScreen() {
             showAvatarSheet = false
         },
     )
-
-    val cropState = imageCropper.cropState
-    if (cropState != null) {
-        ImageCropperDialog(
-            state = cropState,
-            style = cropperStyle(
-                shapes = emptyList(),
-                aspects = listOf(AspectRatio(1, 1)),
-            ),
-        )
-    }
 
     HandleErrorMessage(flow = viewModel.errorMessage)
 }

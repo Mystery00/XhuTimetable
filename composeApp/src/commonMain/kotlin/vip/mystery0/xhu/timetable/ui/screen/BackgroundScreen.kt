@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import co.touchlab.kermit.Logger
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
@@ -62,10 +63,7 @@ import com.attafitamim.krop.core.crop.CropResult
 import com.attafitamim.krop.core.crop.crop
 import com.attafitamim.krop.core.crop.cropperStyle
 import com.attafitamim.krop.core.crop.rememberImageCropper
-import com.attafitamim.krop.filekit.ImageFormat
-import com.attafitamim.krop.filekit.encodeToByteArray
 import com.attafitamim.krop.filekit.toImageSrc
-import com.attafitamim.krop.ui.ImageCropperDialog
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +74,10 @@ import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.base.HandleErrorMessage
 import vip.mystery0.xhu.timetable.config.coroutine.safeLaunch
 import vip.mystery0.xhu.timetable.ui.component.StateScreen
+import vip.mystery0.xhu.timetable.ui.component.XhuImageCropperOverlay
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuConfirmDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.rememberXhuDialogState
+import vip.mystery0.xhu.timetable.ui.component.encodeToJpegByteArray
 import vip.mystery0.xhu.timetable.ui.navigation.LocalNavController
 import vip.mystery0.xhu.timetable.ui.theme.XhuIcons
 import vip.mystery0.xhu.timetable.viewmodel.Background
@@ -101,6 +101,7 @@ fun BackgroundScreen() {
         scope.safeLaunch(
             context = Dispatchers.Main,
             onException = {
+                Logger.w("custom background image process failed", it)
                 showToast("图片处理失败，请重试")
                 true
             },
@@ -114,9 +115,7 @@ fun BackgroundScreen() {
                 CropResult.Cancelled -> {}
                 is CropError -> showToast("图片裁剪失败")
                 is CropResult.Success -> {
-                    val bytes = withContext(Dispatchers.Default) {
-                        result.bitmap.encodeToByteArray(ImageFormat.JPEG)
-                    }
+                    val bytes = result.bitmap.encodeToJpegByteArray()
                     viewModel.setCustomBackground(bytes)
                 }
             }
@@ -234,17 +233,17 @@ fun BackgroundScreen() {
 
         // 使用页面内浮层替代系统级 Modal Dialog，彻底规避 iOS 端短时弹窗关闭导致的页面卡死
         ShowDownloadOverlay(downloadProgressState = progressState)
-    }
 
-    val cropState = imageCropper.cropState
-    if (cropState != null) {
-        ImageCropperDialog(
-            state = cropState,
-            style = cropperStyle(
-                shapes = emptyList(),
-                aspects = listOf(AspectRatio(9, 16))
+        val cropState = imageCropper.cropState
+        if (cropState != null) {
+            XhuImageCropperOverlay(
+                state = cropState,
+                style = cropperStyle(
+                    shapes = emptyList(),
+                    aspects = listOf(AspectRatio(9, 16)),
+                ),
             )
-        )
+        }
     }
 
     XhuConfirmDialog(
