@@ -3,8 +3,20 @@ package vip.mystery0.xhu.timetable.utils
 import co.touchlab.kermit.Logger
 import platform.UIKit.UIPasteboard
 import vip.mystery0.xhu.timetable.config.toast.showShortToast
+import kotlin.concurrent.Volatile
 
-actual fun isOnline(): Boolean = true
+object IosNetworkMonitor {
+    @Volatile
+    private var online: Boolean = true
+
+    fun updateStatus(isOnline: Boolean) {
+        online = isOnline
+    }
+
+    fun isOnline(): Boolean = online
+}
+
+actual fun isOnline(): Boolean = IosNetworkMonitor.isOnline()
 
 actual fun copyToClipboard(text: String) {
     val pasteboard = UIPasteboard.generalPasteboard
