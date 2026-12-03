@@ -100,7 +100,11 @@ class StarterViewModel : ComposeViewModel(), KoinComponent {
             }
             val dir = PlatformFile(externalPictureDir, "splash")
             val now = Clock.System.now()
-            val splashList = getCacheStore { splashList }
+            val cachedSplashList = getCacheStore { splashList }
+            if (cachedSplashList.isNotEmpty() || dir.exists()) {
+                doCheckDownloadSplash()
+            }
+            val splashList = cachedSplashList
                 .filter { now >= it.startShowTime && now <= it.endShowTime }
                 .map {
                     val extension = it.imageUrl.substringAfterLast(".")
@@ -111,9 +115,6 @@ class StarterViewModel : ComposeViewModel(), KoinComponent {
                     ) to it
                 }
                 .filter { it.first.exists() }
-            if (splashList.isNotEmpty()) {
-                doCheckDownloadSplash()
-            }
             val splash = splashList.randomOrNull()
             if (splash == null) {
                 _readyState.update {
