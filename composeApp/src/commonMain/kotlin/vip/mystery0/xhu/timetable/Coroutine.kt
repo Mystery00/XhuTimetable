@@ -7,7 +7,10 @@ import vip.mystery0.xhu.timetable.config.coroutine.GlobalCoroutineExceptionHandl
 fun initCoroutine() {
     GlobalCoroutineExceptionHandler.setHandler { context, throwable ->
         val coroutineName = context[CoroutineName]?.name ?: "UnnamedCoroutine"
-        Logger.i("[${coroutineName}] global got exception, class: ${throwable::class.simpleName}, message: ${throwable.message}")
+        Logger.e(
+            "[${coroutineName}] global got exception, class: ${throwable::class.simpleName}, message: ${throwable.message}",
+            throwable,
+        )
         handleGlobalException(throwable)
     }
 }

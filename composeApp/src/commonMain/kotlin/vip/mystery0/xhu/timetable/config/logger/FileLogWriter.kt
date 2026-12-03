@@ -4,6 +4,7 @@ import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Severity
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,18 +25,17 @@ import kotlin.time.Clock
  * asynchronously in batches.
  *
  * This approach prevents file I/O operations from blocking the thread that calls the logger.
- *
- * @param context A platform-specific context object. Required for Android (pass `android.content.Context`),
- * but can be ignored for other platforms.
- * @param batchSize The number of log messages to buffer before forcing a write to the file.
- * @param maxDelayMs The maximum time to wait before writing the buffered logs, even if
- * the batch size has not been reached.
  */
 class FileLogWriter(
     private val batchSize: Int = 100,
     private val maxDelayMs: Long = 5000L
 ) : LogWriter() {
-    private val logChannel = Channel<String>(Channel.UNLIMITED)
+    private sealed interface LogCommand {
+        data class Entry(val line: String) : LogCommand
+        data class Flush(val done: CompletableDeferred<Unit>?) : LogCommand
+    }
+
+    private val commandChannel = Channel<LogCommand>(Channel.UNLIMITED)
     private val fileHandler = LogFileHandler()
 
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -62,70 +62,130 @@ class FileLogWriter(
         }
     }
 
-    /**
-     * This method is called by Kermit for each log message.
-     * It formats the message and sends it to a non-blocking channel for processing.
-     */
     override fun isLoggable(tag: String, severity: Severity): Boolean = fileHandler.enable()
 
     override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
         if (!fileHandler.enable()) return
+        val fullMessage = formatLog(severity, message, tag, throwable)
+        commandChannel.trySend(LogCommand.Entry(fullMessage))
+    }
+
+    private fun formatLog(
+        severity: Severity,
+        message: String,
+        tag: String,
+        throwable: Throwable?,
+    ): String {
         val timestamp = Clock.System.now().asLocalDateTime().format(dateFormatter)
         val formattedMessage = "$timestamp ${severity.name.padEnd(7)} [$tag]: $message"
-        val fullMessage = if (throwable != null) {
+        return if (throwable != null) {
             "$formattedMessage\n${throwable.stackTraceToString()}"
         } else {
             formattedMessage
         }
-        // trySend is non-blocking. If the channel were to get full (unlikely with UNLIMITED),
-        // it would drop the log instead of blocking, preserving app performance.
-        logChannel.trySend(fullMessage)
     }
 
     /**
-     * Starts the background coroutine that processes the log channel.
+     * 触发后台写入协程立即将缓冲区内所有日志刷盘并等待完成。
      */
+    suspend fun flush() {
+        if (!fileHandler.enable()) return
+        val deferred = CompletableDeferred<Unit>()
+        if (commandChannel.trySend(LogCommand.Flush(deferred)).isSuccess) {
+            withTimeoutOrNull(2000L) {
+                deferred.await()
+            }
+        }
+    }
+
+    /**
+     * 非阻塞触发刷盘（适用于 App 进入后台等同步回调场景）。
+     */
+    fun flushNonBlocking() {
+        if (!fileHandler.enable()) return
+        commandChannel.trySend(LogCommand.Flush(null))
+    }
+
+    /**
+     * 崩溃钩子专用同步落盘：直接排空通道并把致命异常堆栈写入日志文件，避免进程退出前丢失。
+     */
+    fun writeCrashLogSync(tag: String, message: String, throwable: Throwable? = null) {
+        if (!fileHandler.enable()) return
+        val lines = mutableListOf<String>()
+        while (true) {
+            val cmd = commandChannel.tryReceive().getOrNull() ?: break
+            when (cmd) {
+                is LogCommand.Entry -> lines.add(cmd.line)
+                is LogCommand.Flush -> cmd.done?.complete(Unit)
+            }
+        }
+        lines.add(formatLog(Severity.Error, message, tag, throwable))
+        runCatching {
+            fileHandler.writeLogs(lines)
+        }
+    }
+
     private fun start() {
         processingJob = coroutineScope.launch {
             val batch = mutableListOf<String>()
+            val pendingFlushes = mutableListOf<CompletableDeferred<Unit>>()
             var lastWriteTime = Clock.System.now().toEpochMilliseconds()
 
             while (isActive) {
                 try {
-                    // Wait for a log to arrive, but with a timeout.
-                    // This allows the loop to wake up either when a log is available or when the maxDelay is hit.
-                    val logMessage = withTimeoutOrNull(maxDelayMs) {
-                        logChannel.receive()
+                    val command = withTimeoutOrNull(maxDelayMs) {
+                        commandChannel.receive()
                     }
 
                     val currentTime = Clock.System.now().toEpochMilliseconds()
+                    var forceFlush = false
 
-                    if (logMessage != null) {
-                        batch.add(logMessage)
+                    when (command) {
+                        is LogCommand.Entry -> batch.add(command.line)
+                        is LogCommand.Flush -> {
+                            forceFlush = true
+                            command.done?.let { pendingFlushes.add(it) }
+                            // 顺带排空通道中已到达的日志，确保刷新点之前的所有记录一并落盘
+                            while (true) {
+                                val next = commandChannel.tryReceive().getOrNull() ?: break
+                                when (next) {
+                                    is LogCommand.Entry -> batch.add(next.line)
+                                    is LogCommand.Flush -> next.done?.let { pendingFlushes.add(it) }
+                                }
+                            }
+                        }
+                        null -> {}
                     }
 
-                    // Determine if logs should be written to the file. This happens if:
-                    // 1. The batch has reached its maximum size.
-                    // 2. The timeout has been reached since the last write, and there's something in the batch.
                     val shouldWrite =
-                        batch.size >= batchSize || (currentTime - lastWriteTime >= maxDelayMs && batch.isNotEmpty())
+                        forceFlush ||
+                            batch.size >= batchSize ||
+                            (currentTime - lastWriteTime >= maxDelayMs && batch.isNotEmpty())
 
                     if (shouldWrite) {
-                        fileHandler.writeLogs(batch.toList()) // Write a copy for thread safety
-                        batch.clear()
+                        if (batch.isNotEmpty()) {
+                            fileHandler.writeLogs(batch.toList())
+                            batch.clear()
+                        }
                         lastWriteTime = currentTime
+                        if (pendingFlushes.isNotEmpty()) {
+                            pendingFlushes.forEach { it.complete(Unit) }
+                            pendingFlushes.clear()
+                        }
                     }
                 } catch (e: CancellationException) {
-                    // Scope is being cancelled. Flush any remaining logs before exiting.
                     println("FileLogWriter scope cancelled. Flushing remaining logs...")
                     if (batch.isNotEmpty()) {
                         fileHandler.writeLogs(batch)
                     }
                     flushRemainingChannelLogs()
-                    break // Exit the loop
+                    pendingFlushes.forEach { it.complete(Unit) }
+                    pendingFlushes.clear()
+                    break
                 } catch (e: Exception) {
-                    // In case of other errors, print them but don't crash the logger.
                     println("Error in FileLogWriter processing loop: $e")
+                    pendingFlushes.forEach { it.complete(Unit) }
+                    pendingFlushes.clear()
                 }
             }
         }
@@ -138,8 +198,11 @@ class FileLogWriter(
     private fun flushRemainingChannelLogs() {
         val remainingLogs = mutableListOf<String>()
         while (true) {
-            val log = logChannel.tryReceive().getOrNull() ?: break
-            remainingLogs.add(log)
+            val cmd = commandChannel.tryReceive().getOrNull() ?: break
+            when (cmd) {
+                is LogCommand.Entry -> remainingLogs.add(cmd.line)
+                is LogCommand.Flush -> cmd.done?.complete(Unit)
+            }
         }
         if (remainingLogs.isNotEmpty()) {
             fileHandler.writeLogs(remainingLogs)
@@ -150,6 +213,7 @@ class FileLogWriter(
         if (!fileHandler.enable()) {
             throw RuntimeException("日志未启用，不允许此操作")
         }
+        flush()
         return fileHandler.prepareSend()
     }
 }
