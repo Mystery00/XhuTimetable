@@ -44,6 +44,18 @@ class ExportCalendarViewModel : ComposeViewModel() {
         }
     }
 
+    suspend fun findExistingCalendarDisplayName(): String? {
+        val selectedUser = userSelect.getSelectedUser() ?: return null
+        val account = CalendarAccount.byAccount(selectedUser.studentId, selectedUser.info.name)
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                CalendarRepo.findExistingCalendarDisplayName(account)
+            }
+        }.onFailure { throwable ->
+            logger.w("check existing calendar failed", throwable)
+        }.getOrNull()
+    }
+
     fun exportCalendar(
         includeCustomCourse: Boolean,
         includeCustomThing: Boolean,

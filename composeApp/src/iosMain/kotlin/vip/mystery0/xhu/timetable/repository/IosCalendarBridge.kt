@@ -30,6 +30,9 @@ interface IosCalendarBridge {
 
     fun listCalendars(appName: String): List<IosCalendarAccountItem>
 
+    /** 检测系统日历中是否已存在同账号或同名的日历；存在则返回其名称，否则返回 null */
+    fun findExistingCalendarTitle(accountName: String, displayName: String): String?
+
     /** 返回错误信息；成功返回 null */
     fun exportEvents(
         appName: String,

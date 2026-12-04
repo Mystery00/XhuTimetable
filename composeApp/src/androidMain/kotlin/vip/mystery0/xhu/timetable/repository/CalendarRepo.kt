@@ -114,6 +114,30 @@ object CalendarRepo : BaseDataRepo {
     }
 
     /**
+     * 检查是否存在同账号的现有日历；存在则返回其显示名称，否则返回 null
+     */
+    fun findExistingCalendarDisplayName(account: CalendarAccount): String? {
+        val accountId = getCalendarIdByAccountName(account.generateAccountName()) ?: return null
+        val selection =
+            "${CalendarContract.Calendars._ID} = ? and ${CalendarContract.Calendars.ACCOUNT_TYPE} = ?"
+        val selectionArgs = arrayOf(accountId.toString(), CALENDARS_ACCOUNT_TYPE)
+        val userCursor = contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
+            selection,
+            selectionArgs,
+            null
+        )
+        return userCursor.use { cursor ->
+            if (cursor != null && cursor.moveToFirst()) {
+                cursor.getString(0)?.takeIf { it.isNotBlank() } ?: account.displayName
+            } else {
+                account.displayName
+            }
+        }
+    }
+
+    /**
      * 根据账号名称查询账号id
      */
     fun getCalendarIdByAccountName(accountName: String): Long? {

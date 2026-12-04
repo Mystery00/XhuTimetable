@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -323,11 +324,14 @@ private fun IosExportCalendarBottomSheet(
 
     val userDialogState = rememberXhuDialogState()
     val reminderDialogState = rememberXhuDialogState()
+    val overwriteConfirmState = rememberXhuDialogState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var includeCustomCourse by remember { mutableStateOf(false) }
     var includeCustomThing by remember { mutableStateOf(false) }
     val reminder = remember { mutableStateListOf<Int>() }
+    var existingCalendarTitle by remember { mutableStateOf<String?>(null) }
+    var checkingExisting by remember { mutableStateOf(false) }
 
     XhuSingleSelectDialog(
         state = userDialogState,
@@ -352,6 +356,27 @@ private fun IosExportCalendarBottomSheet(
             }
         },
     )
+
+    existingCalendarTitle?.let { conflictTitle ->
+        XhuConfirmDialog(
+            state = overwriteConfirmState,
+            title = "已存在同名日历",
+            message = "系统日历中已存在「$conflictTitle」，继续导出将会删除旧日历及其日程并重新创建，是否继续？",
+            icon = { Icon(Icons.Rounded.WarningAmber, contentDescription = null) },
+            confirmText = "覆盖导出",
+            isDestructive = true,
+            onDismiss = { existingCalendarTitle = null },
+            onConfirm = {
+                existingCalendarTitle = null
+                openBottomSheet.value = false
+                viewModel.exportCalendar(
+                    includeCustomCourse = includeCustomCourse,
+                    includeCustomThing = includeCustomThing,
+                    reminderList = reminder.toList(),
+                )
+            },
+        )
+    }
 
     fun dismissSheet() {
         scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -387,15 +412,29 @@ private fun IosExportCalendarBottomSheet(
                     modifier = Modifier.weight(1f),
                 )
                 Button(
-                    enabled = !actionState.loading,
+                    enabled = !actionState.loading && !checkingExisting,
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
-                        openBottomSheet.value = false
-                        viewModel.exportCalendar(
-                            includeCustomCourse = includeCustomCourse,
-                            includeCustomThing = includeCustomThing,
-                            reminderList = reminder.toList(),
-                        )
+                        if (checkingExisting || actionState.loading) return@Button
+                        scope.launch {
+                            checkingExisting = true
+                            val conflictTitle = try {
+                                viewModel.findExistingCalendarTitle()
+                            } finally {
+                                checkingExisting = false
+                            }
+                            if (!conflictTitle.isNullOrBlank()) {
+                                existingCalendarTitle = conflictTitle
+                                overwriteConfirmState.show()
+                            } else {
+                                openBottomSheet.value = false
+                                viewModel.exportCalendar(
+                                    includeCustomCourse = includeCustomCourse,
+                                    includeCustomThing = includeCustomThing,
+                                    reminderList = reminder.toList(),
+                                )
+                            }
+                        }
                     },
                 ) {
                     Text("开始导出")

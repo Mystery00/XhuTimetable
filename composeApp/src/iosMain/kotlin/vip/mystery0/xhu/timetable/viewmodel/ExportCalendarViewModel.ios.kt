@@ -136,6 +136,24 @@ class IosExportCalendarViewModel : ComposeViewModel(), BaseDataRepo {
         }
     }
 
+    suspend fun findExistingCalendarTitle(): String? {
+        val bridge = IosCalendarBridgeRegistry.bridge ?: return null
+        val selectedUser = userSelect.getSelectedUser() ?: return null
+        val account = CalendarAccount.byAccount(selectedUser.studentId, selectedUser.info.name)
+        val accountName = account.generateAccountName()
+        val displayName = account.displayName
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                bridge.findExistingCalendarTitle(
+                    accountName = accountName,
+                    displayName = displayName,
+                )
+            }
+        }.onFailure { throwable ->
+            logger.w("check existing iOS calendar failed", throwable)
+        }.getOrNull()
+    }
+
     fun exportCalendar(
         includeCustomCourse: Boolean,
         includeCustomThing: Boolean,

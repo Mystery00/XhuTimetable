@@ -111,6 +111,22 @@ final class NativeCalendarBridge: NSObject, IosCalendarBridge {
         return results
     }
 
+    func findExistingCalendarTitle(accountName: String, displayName: String) -> String? {
+        guard permissionStatus() == 1 else {
+            return nil
+        }
+        storeLock.lock()
+        defer { storeLock.unlock() }
+
+        eventStore.reset()
+        let metadata = loadMetadata()
+        let existing = eventStore.calendars(for: .event).first { calendar in
+            let meta = metadata[calendar.calendarIdentifier]
+            return meta?["accountName"] == accountName || calendar.title == displayName
+        }
+        return existing?.title
+    }
+
     func exportEvents(
         appName: String,
         accountName: String,
