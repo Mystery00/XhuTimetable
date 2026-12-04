@@ -1,6 +1,6 @@
 import { DisplayItem } from '../model/NativeModels';
 import { courseAccent, withOpacity } from './HomeStyle';
-import { HomeAccountBadge, homeCourseStatus, HomeStatusBadge } from './HomeWidgets';
+import { HomeAccountBadge, homeCourseStatus, HomeSourceBadge, HomeStatusBadge } from './HomeWidgets';
 
 export { createEmptyHomeState, courseAccent, courseSoftContainer, isNonCurrentCourseColor,
   readableCourseText, weekCellContainer, withOpacity } from './HomeStyle';
@@ -135,6 +135,9 @@ export struct ScheduleCard {
             Row({ space: 8 }) {
               Text(this.item.title).fontSize(16).lineHeight(21.12).fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+              if ((this.item.sourceTag ?? '').length > 0) {
+                HomeSourceBadge({ text: this.item.sourceTag! })
+              }
               if (this.multiAccount && this.item.badge.length > 0) {
                 HomeAccountBadge({ text: this.item.badge })
               } else if (this.cardStatus() === '已结束') {

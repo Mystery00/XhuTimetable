@@ -19,6 +19,7 @@ import vip.mystery0.xhu.timetable.config.store.setCacheStore
 import vip.mystery0.xhu.timetable.model.event.EventType
 import vip.mystery0.xhu.timetable.model.request.ClassroomRequest
 import vip.mystery0.xhu.timetable.model.request.SchoolTimetableRequest
+import vip.mystery0.xhu.timetable.model.request.hasAuditCourseTag
 import vip.mystery0.xhu.timetable.model.response.CustomCourseResponse
 import vip.mystery0.xhu.timetable.model.response.CustomThingResponse
 import vip.mystery0.xhu.timetable.model.response.SchoolTimetableResponse
@@ -316,7 +317,7 @@ object NativeQueries {
             require(cache.owner == user.studentId) { "账号已切换，请重新查询课程" }
             val course = cache.items[params.text("id")] ?: error("请重新查询后选择课程")
             require(course.customCourseList.isNotEmpty()) { "该课程没有可导入的排课数据" }
-            course.customCourseList.forEach { CustomCourseRepo.createCustomCourse(user, it) }
+            course.customCourseList.forEach { CustomCourseRepo.createCustomCourse(user, it.withAuditCourseTag()) }
             EventBus.post(EventType.CHANGE_SHOW_CUSTOM_COURSE)
             return JsonNull
         }
@@ -429,6 +430,8 @@ internal fun courseItem(course: CustomCourseResponse): JsonObject = displayItem(
     time = "${course.weekStr} · ${course.day.formatWeekString()} · ${course.startDayTime}-${course.endDayTime}节",
     location = course.location, color = ColorPool.hash(course.courseName).nativeHex(),
     detail = course.extraData.joinToString("\n"),
+    sourceTag = if (course.extraData.hasAuditCourseTag()) "蹭课" else "",
+    customCourse = true,
     startTime = course.startTime.format(thingTimeFormatter), endTime = course.endTime.format(thingTimeFormatter),
     fields = listOf(
         detailField("weeks", "上课周次", course.weekStr),

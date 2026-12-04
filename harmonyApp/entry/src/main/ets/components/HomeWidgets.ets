@@ -17,6 +17,18 @@ export struct HomeIcon {
 }
 
 @Component
+export struct HomeSourceBadge {
+  @Prop text: string = '';
+
+  build() {
+    Text(this.text).fontSize(11).lineHeight(13.75).fontWeight(600).fontColor($r('app.color.on_tertiary_container'))
+      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      .padding({ left: 6, right: 6, top: 2, bottom: 2 }).borderRadius(6)
+      .backgroundColor($r('app.color.tertiary_container'))
+  }
+}
+
+@Component
 export struct HomeAccountBadge {
   @Prop text: string = '';
 

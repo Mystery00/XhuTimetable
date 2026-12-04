@@ -336,7 +336,7 @@ export struct FeatureList {
       await this.client!.request('save', request);
       if (!this.active || current !== this.epoch) return;
       this.onChanged();
-      this.getUIContext().getPromptAction().showToast({ message: '已添加到课表' });
+      this.getUIContext().getPromptAction().showToast({ message: '蹭课成功，可在「自定义课程」中管理或删除' });
     } catch (error) { if (this.active && current === this.epoch) this.error = featureError(error as Error); }
     finally { if (this.active && current === this.epoch) this.actionBusy = false; }
   }

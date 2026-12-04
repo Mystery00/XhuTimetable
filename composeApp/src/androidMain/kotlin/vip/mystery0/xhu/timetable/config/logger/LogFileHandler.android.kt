@@ -49,6 +49,7 @@ actual class LogFileHandler {
         }
     }
 
+    @Synchronized
     actual fun writeLogs(logs: List<String>) {
         rotateLogFileIfNeeded()
         try {

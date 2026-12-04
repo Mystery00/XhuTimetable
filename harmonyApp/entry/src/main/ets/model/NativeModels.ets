@@ -83,6 +83,8 @@ export interface DisplayItem {
   children?: DisplayItem[];
   selected?: boolean;
   nextCourse?: boolean;
+  sourceTag?: string;
+  customCourse?: boolean;
 }
 
 export interface WeekCell {

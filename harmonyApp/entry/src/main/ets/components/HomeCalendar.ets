@@ -1,6 +1,6 @@
 import { CalendarDay, CalendarWeek, DisplayItem } from '../model/NativeModels';
 import { courseAccent, courseSoftContainer, emptyDisplayItem, NativeEmpty, withOpacity } from './AppComponents';
-import { HomeIcon } from './HomeWidgets';
+import { HomeIcon, HomeSourceBadge } from './HomeWidgets';
 
 interface HomeCalendarRow {
   key: string;
@@ -58,8 +58,13 @@ export struct HomeCalendarCard {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Column({ space: this.practical ? 3 : 2 }) {
-        Text(this.item.title).fontSize(14).lineHeight(18.48).fontWeight(600)
-          .fontColor($r('app.color.text_primary')).width('100%')
+        Row({ space: 6 }) {
+          Text(this.item.title).fontSize(14).lineHeight(18.48).fontWeight(600)
+            .fontColor($r('app.color.text_primary')).layoutWeight(1)
+          if (!this.practical && (this.item.sourceTag ?? '').length > 0) {
+            HomeSourceBadge({ text: this.item.sourceTag! })
+          }
+        }.width('100%').alignItems(VerticalAlign.Center)
         if (this.practical) {
           Text(this.practicalDescription()).fontSize(12).lineHeight(16.56)
             .fontColor($r('app.color.text_secondary')).width('100%')

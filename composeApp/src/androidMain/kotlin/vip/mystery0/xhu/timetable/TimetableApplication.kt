@@ -12,6 +12,7 @@ import com.tencent.mmkv.MMKVLogLevel
 import multiplatform.network.cmptoast.AppContext
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import vip.mystery0.xhu.timetable.config.logger.installAndroidCrashHandler
 import vip.mystery0.xhu.timetable.config.mmkv.KermitMMKVLogger
 import vip.mystery0.xhu.timetable.config.store.GlobalCacheStore
 import vip.mystery0.xhu.timetable.module.moduleList
@@ -29,6 +30,7 @@ abstract class TimetableApplication : Application(), DefaultLifecycleObserver {
         AppContext.apply { set(applicationContext) }
         context = this
         initLogger()
+        installAndroidCrashHandler()
         initCoroutine()
         startKoin {
             logger(KermitKoinLogger(Logger.withTag("koin")))

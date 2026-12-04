@@ -30,6 +30,10 @@ data class TodayCourseView(
     val teacher: String,
     //归属用户
     val user: User,
+    //是否为自定义课程（含蹭课）
+    val isCustomCourse: Boolean = false,
+    //附加信息
+    val extraData: List<String> = emptyList(),
 ) {
     //上课节次
     var courseDayTime: String = ""
@@ -51,6 +55,8 @@ data class TodayCourseView(
             append(weekList)
             append("!")
             append(day)
+            append("!")
+            append(isCustomCourse)
         }.sha512()
     }
 
@@ -105,6 +111,8 @@ data class TodayCourseView(
                 location = customCourseResponse.location,
                 teacher = customCourseResponse.teacher,
                 user = user,
+                isCustomCourse = true,
+                extraData = customCourseResponse.extraData,
             )
         }
     }

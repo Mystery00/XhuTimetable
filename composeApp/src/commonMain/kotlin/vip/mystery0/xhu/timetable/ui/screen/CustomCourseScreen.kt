@@ -81,6 +81,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.base.HandleErrorMessage
 import vip.mystery0.xhu.timetable.config.coroutine.safeLaunch
 import vip.mystery0.xhu.timetable.model.request.CustomCourseRequest
+import vip.mystery0.xhu.timetable.model.request.hasAuditCourseTag
 import vip.mystery0.xhu.timetable.model.response.CustomCourseResponse
 import vip.mystery0.xhu.timetable.ui.component.BuildPaging
 import vip.mystery0.xhu.timetable.ui.component.BuildSelectFilterChipContent
@@ -417,6 +418,7 @@ private fun CustomCourseBottomSheet(
                                 endDayTime,
                                 location,
                                 teacher,
+                                customCourse.extraData,
                             )
                         )
                     }
@@ -657,6 +659,9 @@ private fun BuildCustomCourseCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (item.extraData.hasAuditCourseTag()) {
+                        CourseSourceBadge(text = "蹭课")
+                    }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,

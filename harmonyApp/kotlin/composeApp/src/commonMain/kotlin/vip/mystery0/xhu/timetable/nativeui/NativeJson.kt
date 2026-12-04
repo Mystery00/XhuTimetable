@@ -36,7 +36,7 @@ fun displayItem(
     actions: JsonArray = JsonArray(emptyList()),
     startTime: String = "", endTime: String = "", date: String = "",
     fields: List<JsonObject> = emptyList(), children: List<JsonObject> = emptyList(), selected: Boolean = false,
-    nextCourse: Boolean = false,
+    nextCourse: Boolean = false, sourceTag: String = "", customCourse: Boolean = false,
 ): JsonObject = buildJsonObject {
     put("id", id)
     put("title", title)
@@ -58,6 +58,8 @@ fun displayItem(
     put("children", JsonArray(children))
     put("selected", selected)
     if (nextCourse) put("nextCourse", true)
+    if (sourceTag.isNotEmpty()) put("sourceTag", sourceTag)
+    if (customCourse) put("customCourse", true)
 }
 
 fun detailField(key: String, label: String, value: String): JsonObject = buildJsonObject {

@@ -7,6 +7,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format
 import vip.mystery0.xhu.timetable.base.appName
 import vip.mystery0.xhu.timetable.base.appVersionName
+import vip.mystery0.xhu.timetable.config.logger.flushDiagnosticLogsSync
 import vip.mystery0.xhu.timetable.config.store.GlobalConfigStore
 import vip.mystery0.xhu.timetable.ui.activity.ErrorReportActivity
 import vip.mystery0.xhu.timetable.utils.chinaDateTime
@@ -20,6 +21,7 @@ import java.io.StringWriter
 private const val TAG = "ApplicationExceptionCat"
 
 actual fun handleGlobalException(throwable: Throwable) {
+    flushDiagnosticLogsSync()
     if (GlobalConfigStore.alwaysCrash) {
         throw throwable
     }

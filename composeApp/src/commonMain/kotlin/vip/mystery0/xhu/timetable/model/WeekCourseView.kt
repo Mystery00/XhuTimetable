@@ -5,6 +5,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.format
 import vip.mystery0.xhu.timetable.config.datetime.XhuLocalTime
 import vip.mystery0.xhu.timetable.config.store.Formatter
+import vip.mystery0.xhu.timetable.model.request.customCourseTagLabel
 import vip.mystery0.xhu.timetable.model.response.Course
 import vip.mystery0.xhu.timetable.model.response.CustomCourseResponse
 import vip.mystery0.xhu.timetable.model.response.ExperimentCourse
@@ -39,7 +40,12 @@ data class WeekCourseView(
     val extraData: List<String>,
     //多用户显示内容
     val accountTitle: String,
+    //是否为自定义课程（含蹭课）
+    val isCustomCourse: Boolean = false,
 ) : Comparable<WeekCourseView> {
+    //自定义/蹭课展示标签
+    val customTag: String
+        get() = customCourseTagLabel(isCustomCourse, extraData)
     //是否是本周课程
     var thisWeek = false
 
@@ -62,6 +68,8 @@ data class WeekCourseView(
             append(courseDayTime)
             append("!")
             append(day)
+            append("!")
+            append(isCustomCourse)
         }.sha512()
     }
 
@@ -69,7 +77,7 @@ data class WeekCourseView(
         if (this.thisWeek != other.thisWeek) {
             return other.thisWeek.compareTo(this.thisWeek)
         }
-        return this.weekList.first().compareTo(other.weekList.first())
+        return (this.weekList.firstOrNull() ?: 0).compareTo(other.weekList.firstOrNull() ?: 0)
     }
 
     companion object {
@@ -160,8 +168,9 @@ data class WeekCourseView(
                 courseTime = courseTime,
                 location = course.location,
                 teacher = course.teacher,
-                extraData = emptyList(),
+                extraData = course.extraData,
                 accountTitle = accountTitle,
+                isCustomCourse = true,
             )
         }
     }

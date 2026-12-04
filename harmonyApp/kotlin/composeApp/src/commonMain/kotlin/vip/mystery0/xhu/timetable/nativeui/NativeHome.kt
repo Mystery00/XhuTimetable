@@ -9,6 +9,7 @@ import vip.mystery0.xhu.timetable.config.store.PoemsStore
 import kotlinx.serialization.json.*
 import vip.mystery0.xhu.timetable.config.store.getConfigStore
 import vip.mystery0.xhu.timetable.model.WeekCourseView
+import vip.mystery0.xhu.timetable.model.request.customCourseTagLabel
 import vip.mystery0.xhu.timetable.model.response.CalendarDayItemType
 import vip.mystery0.xhu.timetable.ui.theme.CourseColorHelper
 import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
@@ -76,6 +77,7 @@ suspend fun homeSnapshot(model: MainViewModel): JsonObject {
                 startTime = course.timeText.first.format(Formatter.TIME_NO_SECONDS),
                 endTime = course.timeText.second.format(Formatter.TIME_NO_SECONDS),
                 date = course.showDate.toString(), nextCourse = course.isNextCourse,
+                sourceTag = course.customTag, customCourse = course.isCustomCourse,
                 fields = listOf(detailField("weeks", "上课周次", course.weekStr)) +
                     course.extraData.map { detailField("extra", "附加信息", it) },
             )
@@ -126,9 +128,15 @@ suspend fun homeSnapshot(model: MainViewModel): JsonObject {
                         put("week", week.weekNum)
                         put("kind", day.type.name)
                         put("items", JsonArray(day.items.mapIndexed { index, item ->
+                            val customTag = if (item.type == CalendarDayItemType.CUSTOM_COURSE) {
+                                customCourseTagLabel(true, item.courseDetail?.extraData.orEmpty())
+                            } else {
+                                ""
+                            }
                             displayItem(
                                 id = index.toString(), title = item.title, subtitle = item.subtitle,
                                 detail = item.text, color = item.color.nativeHex(), value = item.type.name,
+                                sourceTag = customTag, customCourse = item.type == CalendarDayItemType.CUSTOM_COURSE,
                                 children = listOf(item.calendarDetail(model.actualCurrentWeek.value)),
                             )
                         }))
@@ -173,9 +181,12 @@ private fun CalendarSheetItem.calendarDetail(actualWeek: Int): JsonObject {
     }
     val thisWeek = weekNum == actualWeek
     if (course != null) return courseItem(course, extra, thisWeek, color.nativeHex())
+    val isCustom = type == CalendarDayItemType.CUSTOM_COURSE
     return displayItem(
         title = title, time = timeRange, location = location, color = color.nativeHex(),
         status = if (thisWeek) "" else "非本周",
+        sourceTag = customCourseTagLabel(isCustom, extra),
+        customCourse = isCustom,
         fields = courseFields("第${weekNum}周", "${date.format(dateFormatter)} ${date.dayOfWeek.formatChina()}", extra),
     )
 }
@@ -197,4 +208,5 @@ private fun courseItem(
     endTime = course.endTime.format(Formatter.TIME_NO_SECONDS),
     fields = courseFields(course.weekStr, course.courseDayTime, extra),
     badge = course.accountTitle, status = if (thisWeek) "" else "非本周",
+    sourceTag = course.customTag, customCourse = course.isCustomCourse,
 )

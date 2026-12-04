@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,6 +105,9 @@ import vip.mystery0.xhu.timetable.ui.component.StateScreen
 import vip.mystery0.xhu.timetable.ui.component.TabAction
 import vip.mystery0.xhu.timetable.ui.component.TabContent
 import vip.mystery0.xhu.timetable.ui.component.TabTitle
+import vip.mystery0.xhu.timetable.ui.navigation.LocalNavController
+import vip.mystery0.xhu.timetable.ui.navigation.RouteCustomCourse
+import vip.mystery0.xhu.timetable.ui.navigation.navigateAndSave
 import vip.mystery0.xhu.timetable.ui.theme.CourseColorHelper
 import vip.mystery0.xhu.timetable.ui.theme.XhuColor
 import vip.mystery0.xhu.timetable.ui.theme.XhuIcons
@@ -816,6 +820,7 @@ internal fun ShowCourseDetailSheet(
     val initPage = if (first == null) 0 else showList.indexOf(first)
     val pagerState = rememberPagerState(initialPage = initPage) { showList.size }
     val scope = rememberCoroutineScope()
+    val navController = LocalNavController.current
 
     ModalBottomSheet(
         onDismissRequest = { dialogState.value = emptyList() },
@@ -902,6 +907,9 @@ internal fun ShowCourseDetailSheet(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                 }
+                                if (course.customTag.isNotBlank()) {
+                                    CourseSourceBadge(text = course.customTag)
+                                }
                                 if (multiAccountMode && course.accountTitle.isNotBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -962,6 +970,22 @@ internal fun ShowCourseDetailSheet(
                                     label = "附加信息",
                                     value = extra,
                                     copyable = true,
+                                )
+                            }
+                        }
+                        if (course.isCustomCourse) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    dialogState.value = emptyList()
+                                    navController.navigateAndSave(RouteCustomCourse)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "前往管理 / 删除自定义课程",
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }

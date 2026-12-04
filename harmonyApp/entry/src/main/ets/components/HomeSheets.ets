@@ -1,6 +1,6 @@
 import { DetailField, DisplayItem, PoemDetails } from '../model/NativeModels';
 import { courseAccent, courseSoftContainer, withOpacity } from './AppComponents';
-import { HomeAccountBadge, HomeDetailRow, HomeIcon, HomeStatusBadge } from './HomeWidgets';
+import { HomeAccountBadge, HomeDetailRow, HomeIcon, HomeSourceBadge, HomeStatusBadge } from './HomeWidgets';
 import { HomeCalendarCard } from './HomeCalendar';
 
 @Component
@@ -104,6 +104,7 @@ export struct HomeCourseSheet {
   @StorageProp('harmonyDark') private dark: boolean = false;
   @State private selectedIndex: number = 0;
   onCopy: (text: string) => void = () => {};
+  onManageCustomCourse: () => void = () => {};
   private pager: SwiperController = new SwiperController();
   private chips: Scroller = new Scroller();
 
@@ -173,9 +174,14 @@ export struct HomeCourseSheet {
       Column() {}.width(5).height(40).borderRadius(4).backgroundColor(this.accent(item))
       Column() {
         Text(item.title).fontSize(22).lineHeight(29.04).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-        if (this.multiAccount && item.badge.length > 0) {
-          Row() {
-            HomeAccountBadge({ text: item.badge })
+        if ((item.sourceTag ?? '').length > 0 || (this.multiAccount && item.badge.length > 0)) {
+          Row({ space: 6 }) {
+            if ((item.sourceTag ?? '').length > 0) {
+              HomeSourceBadge({ text: item.sourceTag! })
+            }
+            if (this.multiAccount && item.badge.length > 0) {
+              HomeAccountBadge({ text: item.badge })
+            }
           }.margin({ top: 4 })
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -194,6 +200,9 @@ export struct HomeCourseSheet {
           .fontWeight(600).fontColor(item.status === '非本周' ? $r('app.color.text_secondary') : Color.White)
           .padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(8)
           .backgroundColor(item.status === '非本周' ? $r('app.color.container_highest') : this.accent(item))
+        if ((item.sourceTag ?? '').length > 0) {
+          HomeSourceBadge({ text: item.sourceTag! })
+        }
         if (this.multiAccount && item.badge.length > 0) {
           Text(item.badge).fontSize(11).lineHeight(13.75).fontColor($r('app.color.on_secondary_container'))
             .padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(8).backgroundColor($r('app.color.secondary_container'))
@@ -223,6 +232,12 @@ export struct HomeCourseSheet {
             copyable: this.copyable(field), onCopy: this.onCopy })
         }, (field: DetailField, index: number) => field.key + ':' + index)
       }.width('100%')
+      if (item.customCourse === true) {
+        Button('前往管理 / 删除自定义课程', { type: ButtonType.Normal })
+          .width('100%').height(42).borderRadius(14).fontSize(14).fontWeight(600)
+          .fontColor($r('app.color.on_secondary_container')).backgroundColor($r('app.color.secondary_container'))
+          .margin({ top: 4 }).onClick(() => { this.onManageCustomCourse(); })
+      }
     }.width('100%').padding({ left: 20, right: 20, bottom: this.mode === 'week' ? 28 : 32 })
   }
 

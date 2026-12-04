@@ -10,7 +10,9 @@ import vip.mystery0.xhu.timetable.base.SelectDataLoader
 import vip.mystery0.xhu.timetable.base.Selectable
 import vip.mystery0.xhu.timetable.config.coroutine.safeLaunch
 import vip.mystery0.xhu.timetable.config.networkErrorHandler
+import vip.mystery0.xhu.timetable.config.store.EventBus
 import vip.mystery0.xhu.timetable.config.store.UserStore.mainUser
+import vip.mystery0.xhu.timetable.model.event.EventType
 import vip.mystery0.xhu.timetable.model.request.SchoolTimetableRequest
 import vip.mystery0.xhu.timetable.model.response.SchoolTimetableResponse
 import vip.mystery0.xhu.timetable.module.desc
@@ -90,10 +92,11 @@ class SchoolTimetableViewModel(
 
             val user = mainUser()
             schoolTimetable.customCourseList.forEach {
-                CustomCourseRepo.createCustomCourse(user, it)
+                CustomCourseRepo.createCustomCourse(user, it.withAuditCourseTag())
             }
+            EventBus.post(EventType.CHANGE_SHOW_CUSTOM_COURSE)
             _saveLoadingState.value = LoadingState(actionSuccess = true)
-            toastMessage("课程保存成功，请前往自定义课程查看")
+            toastMessage("蹭课成功，可在「自定义课程」中管理或删除")
         }
     }
 

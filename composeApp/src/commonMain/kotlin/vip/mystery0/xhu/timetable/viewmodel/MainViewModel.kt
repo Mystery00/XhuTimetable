@@ -38,6 +38,7 @@ import vip.mystery0.xhu.timetable.model.TodayCourseView
 import vip.mystery0.xhu.timetable.model.TodayThingView
 import vip.mystery0.xhu.timetable.model.WeekCourseView
 import vip.mystery0.xhu.timetable.model.format
+import vip.mystery0.xhu.timetable.model.request.customCourseTagLabel
 import vip.mystery0.xhu.timetable.model.response.CalendarDayItemType
 import vip.mystery0.xhu.timetable.model.response.CalendarWeekResponse
 import vip.mystery0.xhu.timetable.model.response.ClientVersion
@@ -676,15 +677,26 @@ class MainViewModel : ComposeViewModel() {
         val sheets = resultList.sortedBy { it.startDayTime }.map { item ->
             item.updateTime()
             val matchedWeekCourse = weekViewList.firstOrNull { w ->
-                w.courseName == item.courseName &&
+                w.isCustomCourse == item.isCustomCourse &&
+                    w.courseName == item.courseName &&
                     w.day == item.day &&
                     w.weekList.contains(showCurrentWeek) &&
                     w.startDayTime == item.startDayTime &&
                     w.location == item.location
             } ?: weekViewList.firstOrNull { w ->
+                w.isCustomCourse == item.isCustomCourse &&
+                    w.courseName == item.courseName &&
+                    w.day == item.day &&
+                    w.weekList.contains(showCurrentWeek)
+            } ?: weekViewList.firstOrNull { w ->
                 w.courseName == item.courseName &&
                     w.day == item.day &&
                     w.weekList.contains(showCurrentWeek)
+            }
+            val mergedExtraData = if (item.extraData.isNotEmpty()) {
+                item.extraData
+            } else {
+                matchedWeekCourse?.extraData.orEmpty()
             }
             TodayCourseSheet(
                 courseName = item.courseName,
@@ -697,7 +709,9 @@ class MainViewModel : ComposeViewModel() {
                 showDate = targetDate,
                 accountTitle = customAccountTitle.formatToday(item.user.info),
                 weekStr = matchedWeekCourse?.weekStr.orEmpty(),
-                extraData = matchedWeekCourse?.extraData.orEmpty(),
+                extraData = mergedExtraData,
+                isCustomCourse = item.isCustomCourse,
+                customTag = customCourseTagLabel(item.isCustomCourse, mergedExtraData),
             ).calc(now)
         }
         // 标记当天的“下一节课”（仅查看今天时，找到最早一门未开始的课程）
@@ -1020,17 +1034,25 @@ class MainViewModel : ComposeViewModel() {
                             }
 
                             val matchedCourse = if (item.type != CalendarDayItemType.CUSTOM_THING) {
+                                val expectCustom = item.type == CalendarDayItemType.CUSTOM_COURSE
                                 val exact = weekViewList.firstOrNull { course ->
-                                    course.day == day.showDate.dayOfWeek &&
+                                    course.isCustomCourse == expectCustom &&
+                                        course.day == day.showDate.dayOfWeek &&
                                         course.weekList.contains(week.weekNum) &&
                                         course.courseName == item.title &&
                                         course.startTime == item.startTime &&
                                         course.endTime == item.endTime
                                 } ?: weekViewList.firstOrNull { course ->
-                                    course.day == day.showDate.dayOfWeek &&
+                                    course.isCustomCourse == expectCustom &&
+                                        course.day == day.showDate.dayOfWeek &&
                                         course.weekList.contains(week.weekNum) &&
                                         course.courseName == item.title &&
                                         course.location == item.location
+                                } ?: weekViewList.firstOrNull { course ->
+                                    course.isCustomCourse == expectCustom &&
+                                        course.day == day.showDate.dayOfWeek &&
+                                        course.weekList.contains(week.weekNum) &&
+                                        course.courseName == item.title
                                 } ?: weekViewList.firstOrNull { course ->
                                     course.day == day.showDate.dayOfWeek &&
                                         course.weekList.contains(week.weekNum) &&
@@ -1202,6 +1224,8 @@ data class TodayCourseSheet(
     val isNextCourse: Boolean = false,
     val weekStr: String = "",
     val extraData: List<String> = emptyList(),
+    val isCustomCourse: Boolean = false,
+    val customTag: String = "",
 ) {
     fun calc(now: LocalDateTime): TodayCourseSheet {
         val startTime = showDate.atTime(timeText.first)

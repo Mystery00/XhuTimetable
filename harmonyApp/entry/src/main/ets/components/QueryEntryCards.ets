@@ -1,6 +1,7 @@
 import { DisplayItem, ItemAction } from '../model/NativeModels';
 import { detailValue } from './FeatureContracts';
 import { courseAccent, emptyDisplayItem, withOpacity } from './AppComponents';
+import { HomeSourceBadge } from './HomeWidgets';
 
 @Component
 export struct EntryMeta {
@@ -59,6 +60,9 @@ export struct CustomEntryCard {
         Row({ space: 8 }) {
           Text(this.item.title).fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          if (this.course && (this.item.sourceTag ?? '').length > 0) {
+            HomeSourceBadge({ text: this.item.sourceTag! })
+          }
           Text(this.badge()).fontSize(12).fontWeight(600).fontColor(this.badgeColor())
             .padding({ left: 9, right: 9, top: 4, bottom: 4 }).backgroundColor(this.badgeContainer()).borderRadius(10)
         }.width('100%')

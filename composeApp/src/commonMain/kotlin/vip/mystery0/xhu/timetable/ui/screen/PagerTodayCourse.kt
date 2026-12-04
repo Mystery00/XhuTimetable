@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -254,10 +256,12 @@ val todayCourseContent: TabContent = @Composable {
 
                 // 当日课程时间轴列表
                 if (todayCourseList.isNotEmpty()) {
-                    items(
+                    itemsIndexed(
                         items = todayCourseList,
-                        key = { "${selectedDate}_${it.courseName}_${it.timeString}_${it.accountTitle}_${it.location}" },
-                    ) { course ->
+                        key = { index, it ->
+                            "${selectedDate}_${index}_${it.courseName}_${it.timeString}_${it.accountTitle}_${it.location}"
+                        },
+                    ) { _, course ->
                         DrawCourseCard(
                             customUi = customUi,
                             course = course,
@@ -874,6 +878,9 @@ fun DrawCourseCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
+                        if (course.customTag.isNotBlank()) {
+                            CourseSourceBadge(text = course.customTag)
+                        }
                         if (multiAccountMode && course.accountTitle.isNotBlank()) {
                             AccountBadge(text = course.accountTitle)
                         } else if (isFinished) {
@@ -1052,6 +1059,22 @@ fun DrawCourseCard(
 }
 
 @Composable
+internal fun CourseSourceBadge(text: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
 private fun AccountBadge(text: String) {
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -1107,6 +1130,7 @@ private fun TodayCourseDetailSheet(
     multiAccountMode: Boolean,
     onDismiss: () -> Unit,
 ) {
+    val navController = LocalNavController.current
     val accent = CourseColorHelper.accentText(course.color)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1137,9 +1161,19 @@ private fun TodayCourseDetailSheet(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    if (multiAccountMode && course.accountTitle.isNotBlank()) {
+                    if (course.customTag.isNotBlank() || (multiAccountMode && course.accountTitle.isNotBlank())) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        AccountBadge(text = course.accountTitle)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (course.customTag.isNotBlank()) {
+                                CourseSourceBadge(text = course.customTag)
+                            }
+                            if (multiAccountMode && course.accountTitle.isNotBlank()) {
+                                AccountBadge(text = course.accountTitle)
+                            }
+                        }
                     }
                 }
                 CourseStatusBadge(status = course.courseStatus)
@@ -1184,6 +1218,21 @@ private fun TodayCourseDetailSheet(
                         label = "附加信息",
                         value = extra,
                         copyable = true,
+                    )
+                }
+            }
+            if (course.isCustomCourse) {
+                FilledTonalButton(
+                    onClick = {
+                        onDismiss()
+                        navController.navigateAndSave(RouteCustomCourse)
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "前往管理 / 删除自定义课程",
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }

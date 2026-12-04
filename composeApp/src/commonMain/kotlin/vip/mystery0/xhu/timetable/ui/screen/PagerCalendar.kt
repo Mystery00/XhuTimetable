@@ -73,6 +73,7 @@ import kotlinx.datetime.format
 import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.config.store.Formatter
 import vip.mystery0.xhu.timetable.model.WeekCourseView
+import vip.mystery0.xhu.timetable.model.request.customCourseTagLabel
 import vip.mystery0.xhu.timetable.model.response.CalendarDayItemType
 import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.TabAction
@@ -219,8 +220,8 @@ val calendarContent: TabContent = @Composable {
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp + bottomInset),
         ) {
-            calendarList.forEach { sheetWeek ->
-                item(key = "week_header_${sheetWeek.weekNum}") {
+            calendarList.forEachIndexed { index, sheetWeek ->
+                item(key = "week_header_${index}_${sheetWeek.weekNum}") {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -504,12 +505,27 @@ fun BuildCalendarDay(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                            val customTag = if (item.type == CalendarDayItemType.CUSTOM_COURSE) {
+                                customCourseTagLabel(true, item.courseDetail?.extraData.orEmpty())
+                            } else {
+                                ""
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (customTag.isNotBlank()) {
+                                    CourseSourceBadge(text = customTag)
+                                }
+                            }
                             if (item.subtitle.isNotBlank()) {
                                 Text(
                                     text = item.subtitle,
@@ -563,6 +579,7 @@ private fun CalendarSheetItem.toDetailWeekCourseView(actualWeek: Int): WeekCours
         teacher = "",
         extraData = extra,
         accountTitle = "",
+        isCustomCourse = type == CalendarDayItemType.CUSTOM_COURSE,
     ).apply {
         thisWeek = weekNum == actualWeek
         backgroundColor = color

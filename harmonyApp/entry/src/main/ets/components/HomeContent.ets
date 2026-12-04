@@ -90,7 +90,10 @@ export struct HomeContent {
         details: this.home.poemDetails ?? { title: '', author: '', dynasty: '', lines: [], translation: [] } })
     } else {
       HomeCourseSheet({ items: this.detailItems, mode: this.detailMode, multiAccount: this.home.multiAccount,
-        onCopy: this.onCopy })
+        onCopy: this.onCopy, onManageCustomCourse: () => {
+          this.sheetVisible = false;
+          this.onNavigate('customCourses');
+        } })
     }
   }
 
