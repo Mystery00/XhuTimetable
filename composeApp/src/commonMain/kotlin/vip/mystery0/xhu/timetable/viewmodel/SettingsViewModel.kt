@@ -132,7 +132,11 @@ class SettingsViewModel : ComposeViewModel() {
             true
         }) {
             val file = fileLogWriter.prepareSendFile()
-            FileKit.shareFile(file)
+            // iOS 的 FileKit.shareFile 直接在当前线程调用 UIViewController.presentViewController，
+            // 必须切回主线程，否则会触发 ShareSheet 的 dispatch_assert_queue 崩溃。
+            withContext(Dispatchers.Main) {
+                FileKit.shareFile(file)
+            }
         }
     }
 
