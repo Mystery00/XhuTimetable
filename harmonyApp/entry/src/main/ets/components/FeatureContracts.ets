@@ -8,6 +8,7 @@ export interface FeedbackStatus {
   state: string;
   message: string;
   adminOnline: boolean;
+  items: DisplayItem[];
 }
 
 export interface FeatureKindRequest {

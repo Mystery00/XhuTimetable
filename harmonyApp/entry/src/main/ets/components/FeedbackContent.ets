@@ -2,6 +2,7 @@ import { DisplayItem, ListResult } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
 import { FeedbackStatus, FeatureTextRequest, FeatureUrlRequest } from './FeatureContracts';
 import { FeatureError, FeatureHeader, dateText, featureError } from './FeatureControls';
+import { compareFeedbackIds, mergeFeedbackMessages } from './FeedbackMessages';
 import { withOpacity } from './HomeStyle';
 
 // 与 Android UserInput 的表情表保持相同顺序。
@@ -28,7 +29,7 @@ export struct FeedbackContent {
   client: NativeClient | undefined = undefined;
   onBack: () => void = () => {};
   @State private items: DisplayItem[] = [];
-  @State private status: FeedbackStatus = { state: 'DISCONNECTED', message: '', adminOnline: false };
+  @State private status: FeedbackStatus = { state: 'DISCONNECTED', message: '', adminOnline: false, items: [] };
   @State private loading: boolean = false;
   @State private refreshing: boolean = false;
   @State private connecting: boolean = false;
@@ -45,6 +46,8 @@ export struct FeedbackContent {
   @State private hasMore: boolean = false;
   @State private viewport: number = 0;
   private page: number = 0;
+  private historyBeforeId: string = '';
+  private newestHistoryId: string = '';
   private active: boolean = false;
   private unsubscribe?: () => void;
   private scroller: Scroller = new Scroller();
@@ -61,7 +64,6 @@ export struct FeedbackContent {
     this.unsubscribe = this.client!.subscribe(() => {
       if (!this.active) return;
       this.refreshStatus();
-      this.load(false);
     });
     this.connect(false);
     this.load(false);
@@ -89,7 +91,12 @@ export struct FeedbackContent {
     this.statusLoading = true;
     try {
       const result = JSON.parse(await this.client!.request('feedbackStatus')) as FeedbackStatus;
-      if (this.active) this.status = result;
+      if (!this.active) return;
+      this.status = result;
+      if (result.items.length > 0) {
+        this.scrollBottom = this.atBottom || this.items.length === 0;
+        this.items = mergeFeedbackMessages(this.items, result.items);
+      }
     } catch (error) {
       if (this.active) this.error = featureError(error as Error);
     } finally {
@@ -103,7 +110,8 @@ export struct FeedbackContent {
     this.connecting = true;
     this.error = '';
     try {
-      await Promise.all([this.client!.request(reconnect ? 'feedbackReconnect' : 'feedbackOpen'), this.refreshStatus()]);
+      await this.client!.request(reconnect ? 'feedbackReconnect' : 'feedbackOpen');
+      if (this.active && reconnect) this.load(false);
     } catch (error) {
       if (this.active) this.error = featureError(error as Error);
     } finally {
@@ -138,32 +146,27 @@ export struct FeedbackContent {
     }
     this.loading = true;
     const request: FeedbackHistoryRequest = { kind: 'feedback', page: older ? this.page + 1 : 1,
-      beforeId: older ? this.items[0].id : '' };
+      beforeId: older ? this.historyBeforeId : '' };
     try {
       const result = JSON.parse(await this.client!.request('query', request)) as ListResult;
       if (!this.active) return;
-      const messages = result.items.slice().reverse();
-      if (older) {
-        const ids = new Set(this.items.map((item: DisplayItem) => item.id));
-        const added = messages.filter((item: DisplayItem) => !ids.has(item.id));
-        if (added.length > 0) {
-          this.atBottom = false;
-          this.scrollBottom = false;
-          this.keepMessagePosition(request.beforeId);
-          this.items = added.concat(this.items);
-        }
-        this.page = result.page;
-        this.hasMore = result.hasMore && added.length > 0;
-      } else {
+      const first = result.items[result.items.length - 1]?.id ?? '';
+      if (older && first && this.items.length > 0 && compareFeedbackIds(first, this.items[0].id) < 0) {
+        this.atBottom = false;
+        this.scrollBottom = false;
+        this.keepMessagePosition(this.items[0].id);
+      } else if (!older) {
         this.scrollBottom = this.atBottom || this.items.length === 0;
-        const overlap = result.hasMore && messages.length > 0 ?
-          this.items.findIndex((item: DisplayItem) => item.id === messages[0].id) : -1;
-        this.items = overlap > 0 ? this.items.slice(0, overlap).concat(messages) : messages;
-        if (overlap < 0 || (overlap === 0 && this.page <= 1)) {
-          this.page = result.page;
-          this.hasMore = result.hasMore;
-        }
       }
+      this.items = mergeFeedbackMessages(this.items, result.items);
+      // 分页的锚点来自服务器历史窗口，避免跳过离线期间两段历史之间的空档。
+      const overlaps = result.items.some((item: DisplayItem) => item.id === this.newestHistoryId);
+      if (older || !overlaps || !result.hasMore) {
+        this.historyBeforeId = first;
+        this.page = result.page;
+        this.hasMore = result.hasMore && first.length > 0 && first !== request.beforeId;
+      }
+      if (!older) this.newestHistoryId = result.items[0]?.id ?? '';
       if (this.failedOlder === older || !this.hasMore) this.historyError = '';
     } catch (error) {
       if (this.active) {
@@ -173,7 +176,7 @@ export struct FeedbackContent {
     } finally {
       if (this.active) {
         this.loading = false;
-        if (this.olderQueued) { this.olderQueued = false; this.load(this.items.length > 0); }
+        if (this.olderQueued) { this.olderQueued = false; this.load(this.hasMore); }
         else this.refreshing = false;
         if (this.latestQueued) { this.latestQueued = false; this.load(false); }
       }
@@ -377,7 +380,7 @@ export struct FeedbackContent {
             if (this.atBottom) this.scroller.scrollEdge(Edge.Bottom);
           })
           .onScroll(() => { this.atBottom = this.scroller.currentOffset().yOffset + this.viewport >= this.contentHeight - 40; })
-      }.id('feedback-refresh').layoutWeight(1).width('100%').onRefreshing(() => this.load(this.items.length > 0))
+      }.id('feedback-refresh').layoutWeight(1).width('100%').onRefreshing(() => this.load(this.hasMore))
       this.composer()
     }.width('100%').height('100%').backgroundColor($r('app.color.background'))
   }

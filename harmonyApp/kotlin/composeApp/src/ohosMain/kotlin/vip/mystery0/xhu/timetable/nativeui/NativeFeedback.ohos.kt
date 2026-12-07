@@ -1,7 +1,6 @@
 package vip.mystery0.xhu.timetable.nativeui
 
 import io.ktor.http.URLBuilder
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
@@ -10,15 +9,10 @@ import vip.mystery0.xhu.timetable.base.appVersionName
 import vip.mystery0.xhu.timetable.base.publicDeviceId
 import vip.mystery0.xhu.timetable.config.store.UserStore
 import vip.mystery0.xhu.timetable.config.store.UserStore.withAutoLoginOnce
+import vip.mystery0.xhu.timetable.model.ws.TextMessage
 import vip.mystery0.xhu.timetable.model.ws.AdminStatus
-import vip.mystery0.xhu.timetable.model.ws.ClientMessageContentType
-import vip.mystery0.xhu.timetable.model.ws.ClientMessageWrapper
-import vip.mystery0.xhu.timetable.model.ws.UnknownSystemMessage
-import vip.mystery0.xhu.timetable.model.ws.WsMessageType
-import vip.mystery0.xhu.timetable.model.ws.parseMessage
 import vip.mystery0.xhu.timetable.platform.ArkTsBridge
 import vip.mystery0.xhu.timetable.repository.UserRepo
-import vip.mystery0.xhu.timetable.utils.parseJsonToObj
 
 private var validatedFeedbackToken = ""
 private var feedbackGeneration = 0
@@ -38,6 +32,7 @@ suspend fun closeNativeFeedback() {
 
 suspend fun nativeFeedbackStatus(): JsonObject = feedbackStatusMutex.withLock {
     val generation = feedbackGeneration
+    val studentId = UserStore.mainUser().studentId
     val snapshot = Json.parseToJsonElement(ArkTsBridge.call("feedbackSnapshot", "")).jsonObject
     // 退出期间已经在途的读取不能重新写回旧会话的管理员状态。
     if (generation != feedbackGeneration) {
@@ -45,33 +40,30 @@ suspend fun nativeFeedbackStatus(): JsonObject = feedbackStatusMutex.withLock {
             put("state", "DISCONNECTED")
             put("message", "反馈连接已关闭")
             put("adminOnline", false)
+            put("items", JsonArray(emptyList()))
         }
     }
     val state = snapshot["state"]?.jsonPrimitive?.content ?: "DISCONNECTED"
-    if (state == "CONNECTED") {
-        for (event in snapshot["events"]?.jsonArray.orEmpty()) {
-            try {
-                val text = (event as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
-                val wrapper = text.parseJsonToObj<ClientMessageWrapper>()
-                if (wrapper.contentType != ClientMessageContentType.SYSTEM) continue
-                // 共享解析器会记录未知系统消息；先用共享模型筛选，避免正文进入日志。
-                val systemMessage = wrapper.content.parseJsonToObj<UnknownSystemMessage>()
-                if (systemMessage.type != WsMessageType.ADMIN_STATUS.type) continue
-                val adminStatus = parseMessage(text) as? AdminStatus ?: continue
-                feedbackAdminOnline = adminStatus.online
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // 单条非法系统消息不影响后续事件，也不保留或记录消息正文。
+    val messages = mutableListOf<JsonObject>()
+    var latest = 0L
+    // 已接收的正文即使与断开通知同批到达也须交付。
+    for (event in snapshot["events"]?.jsonArray.orEmpty()) {
+        val raw = (event as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+        when (val frame = decodeFeedbackFrame(raw, studentId)) {
+            is AdminStatus -> feedbackAdminOnline = frame.online
+            is TextMessage -> {
+                messages += frame.feedbackItem()
+                latest = maxOf(latest, frame.id)
             }
         }
-    } else {
-        feedbackAdminOnline = false
     }
+    if (state != "CONNECTED") feedbackAdminOnline = false
+    markFeedbackRead(latest)
     buildJsonObject {
         put("state", state)
         put("message", snapshot["message"]?.jsonPrimitive?.content.orEmpty())
         put("adminOnline", feedbackAdminOnline)
+        put("items", JsonArray(messages))
     }
 }
 

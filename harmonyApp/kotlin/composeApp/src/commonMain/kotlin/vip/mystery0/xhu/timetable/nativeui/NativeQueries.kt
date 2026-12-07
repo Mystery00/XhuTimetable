@@ -17,9 +17,7 @@ import vip.mystery0.xhu.timetable.config.store.EventBus
 import vip.mystery0.xhu.timetable.config.store.MenuStore
 import vip.mystery0.xhu.timetable.config.store.User
 import vip.mystery0.xhu.timetable.config.store.UserStore
-import vip.mystery0.xhu.timetable.config.store.getCacheStore
 import vip.mystery0.xhu.timetable.config.store.getConfigStore
-import vip.mystery0.xhu.timetable.config.store.setCacheStore
 import vip.mystery0.xhu.timetable.model.event.EventType
 import vip.mystery0.xhu.timetable.model.request.ClassroomRequest
 import vip.mystery0.xhu.timetable.model.request.SchoolTimetableRequest
@@ -27,8 +25,6 @@ import vip.mystery0.xhu.timetable.model.request.hasAuditCourseTag
 import vip.mystery0.xhu.timetable.model.response.CustomCourseResponse
 import vip.mystery0.xhu.timetable.model.response.CustomThingResponse
 import vip.mystery0.xhu.timetable.model.response.SchoolTimetableResponse
-import vip.mystery0.xhu.timetable.model.ws.MessageType
-import vip.mystery0.xhu.timetable.model.ws.Status
 import vip.mystery0.xhu.timetable.module.desc
 import vip.mystery0.xhu.timetable.repository.*
 import vip.mystery0.xhu.timetable.ui.theme.ColorPool
@@ -358,25 +354,9 @@ object NativeQueries {
             ?: error("请从已显示的最早消息继续加载")
         val messages = FeedbackRepo.loadLastMessage(cursor, PAGE_SIZE)
         val next = messages.minOfOrNull { it.id }
-        if (page == 1 && messages.isNotEmpty()) {
-            val latest = messages.maxOf { it.id }
-            val previous = getCacheStore { firstFeedbackMessageId }
-            if (latest > previous) {
-                setCacheStore { firstFeedbackMessageId = latest }
-            }
-            EventBus.post(EventType.UPDATE_FEEDBACK_CHECK)
-        }
-        return listResult("意见反馈", messages.sortedByDescending { it.id }.map {
-            val visible = it.status == Status.NORMAL
-            displayItem(
-                id = it.id.toString(), title = if (it.isMe) "我" else "开发者",
-                detail = when { !visible -> "消息已撤回"; it.messageType == MessageType.TEXT -> it.content; else -> "附件" },
-                time = it.sendTime.asLocalDateTime().toString().replace('T', ' '),
-                status = if (it.isMe) "sent" else "received",
-                image = if (visible && it.messageType == MessageType.IMAGE) it.content else "",
-                url = if (visible && it.messageType != MessageType.TEXT) it.content else "",
-            )
-        }, page, messages.size == PAGE_SIZE && next != null && next < cursor)
+        if (page == 1) markFeedbackRead(messages.maxOfOrNull { it.id } ?: 0L)
+        return listResult("意见反馈", messages.sortedByDescending { it.id }.map { it.feedbackItem() },
+            page, messages.size == PAGE_SIZE && next != null && next < cursor)
     }
 
     private suspend fun licenses(page: Int): JsonObject {

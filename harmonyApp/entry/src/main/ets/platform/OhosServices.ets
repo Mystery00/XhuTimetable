@@ -101,6 +101,7 @@ export class OhosServices {
   private feedbackState: FeedbackState = 'DISCONNECTED';
   private feedbackMessage: string = '反馈连接已关闭';
   private feedbackEvents: string[] = [];
+  private feedbackEventKey: string = '';
 
   constructor(context: common.UIAbilityContext, editor?: CropEditor) {
     this.context = context;
@@ -194,7 +195,8 @@ export class OhosServices {
     if (this.feedbackConnection !== undefined) {
       this.releaseFeedback(this.feedbackConnection, new Error('反馈连接已关闭'));
     }
-    this.feedbackEvents = [];
+    if (this.feedbackEventKey !== key) this.feedbackEvents = [];
+    this.feedbackEventKey = key;
     let socket: webSocket.WebSocket;
     try {
       socket = webSocket.createWebSocket();
@@ -235,10 +237,8 @@ export class OhosServices {
         } else if (typeof value === 'string') {
           // 仅缓存原始文本帧，业务协议由共享 Kotlin 模型解析。
           this.feedbackEvents.push(value);
-          if (this.feedbackEvents.length > 128) {
-            this.feedbackEvents.shift();
-          }
-          this.notifyFeedbackChanged();
+          // 快照会一次取走整批正文。只唤醒反馈订阅者，避免逐帧刷新首页或查询历史。
+          if (this.feedbackEvents.length === 1) this.notifyFeedbackChanged();
         }
       });
       socket.on('error', failed);
@@ -595,6 +595,7 @@ export class OhosServices {
   }
 
   private resetFeedback(): void {
+    this.feedbackEventKey = '';
     this.feedbackEvents = [];
     if (this.feedbackConnection !== undefined) {
       this.releaseFeedback(this.feedbackConnection, new Error('反馈连接已关闭'));
@@ -646,7 +647,7 @@ export class OhosServices {
 
   private notifyFeedbackChanged(): void {
     if (!this.disposed) {
-      this.messageHandler?.('{"id":"","action":"changed"}');
+      this.messageHandler?.('{"id":"","action":"feedbackState"}');
     }
   }
 

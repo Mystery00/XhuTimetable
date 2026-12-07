@@ -226,7 +226,7 @@ object NativeCore : KoinComponent {
             }
             "feedbackOpen", "feedbackReconnect" -> {
                 connectNativeFeedback()
-                nativeFeedbackStatus()
+                JsonNull
             }
             "feedbackStatus" -> nativeFeedbackStatus()
             "editor" -> NativeQueries.editor(params)

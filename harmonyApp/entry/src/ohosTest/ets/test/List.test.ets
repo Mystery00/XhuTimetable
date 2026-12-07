@@ -1,3 +1,4 @@
+import feedbackMessagesTest from './FeedbackMessages.test';
 import schoolCalendarCacheTest from './SchoolCalendarCache.test';
 import imageLifecycleTest from './ImageLifecycle.test';
 import imageCropTest from './ImageCrop.test';
@@ -22,4 +23,5 @@ export default function testsuite(): void {
   imageCropTest();
   imageLifecycleTest();
   schoolCalendarCacheTest();
+  feedbackMessagesTest();
 }
