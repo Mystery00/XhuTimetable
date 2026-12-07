@@ -39,6 +39,7 @@ export enum CalendarImageState { Loading, Ready, Failed }
 @Component
 export struct SchoolCalendarCanvas {
   @Prop image: string = '';
+  @Prop errorText: string = '';
   @Prop imageState: CalendarImageState = CalendarImageState.Loading;
   onResult: (state: CalendarImageState) => void = () => {};
   onRetry: () => void = () => {};
@@ -64,17 +65,19 @@ export struct SchoolCalendarCanvas {
   build() {
     Stack() {
       if (this.imageState === CalendarImageState.Failed) {
-        FeatureError({ message: '校历图片加载失败', onRetry: () => this.onRetry() })
+        FeatureError({ message: this.errorText || '校历图片加载失败', onRetry: () => this.onRetry() })
       } else {
         Stack() {
-          Image(this.image).width('100%').height('100%').objectFit(ImageFit.Contain).draggable(false)
-            .scale({ x: this.zoom, y: this.zoom }).translate({ x: this.x, y: this.y }).accessibilityText('校历图片，可双指缩放和拖动')
-            .onComplete((event) => {
-              if (event?.loadingStatus !== 1) return;
-              this.imageRatio = event.width / Math.max(1, event.height);
-              this.clampPosition();
-              this.onResult(CalendarImageState.Ready);
-            }).onError(() => this.onResult(CalendarImageState.Failed))
+          if (this.image) {
+            Image(localImage(this.image)).width('100%').height('100%').objectFit(ImageFit.Contain).draggable(false)
+              .scale({ x: this.zoom, y: this.zoom }).translate({ x: this.x, y: this.y }).accessibilityText('校历图片，可双指缩放和拖动')
+              .onComplete((event) => {
+                if (event?.loadingStatus !== 1) return;
+                this.imageRatio = event.width / Math.max(1, event.height);
+                this.clampPosition();
+                this.onResult(CalendarImageState.Ready);
+              }).onError(() => this.onResult(CalendarImageState.Failed))
+          }
           if (this.imageState === CalendarImageState.Loading) { LoadingProgress().width(40).height(40).color($r('app.color.primary')) }
         }.width('100%').height('100%')
           .gesture(GestureGroup(GestureMode.Parallel,

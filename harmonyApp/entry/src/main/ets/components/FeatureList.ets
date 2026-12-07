@@ -66,6 +66,8 @@ export struct FeatureList {
   private listScroller: Scroller = new Scroller();
   private terms: SelectOption[] = [{ value: '1', label: '第1学期' }, { value: '2', label: '第2学期' }];
   @State private calendarIndex: number = 0;
+  @State private calendarSource: string = '';
+  @State private calendarHint: string = '';
   @State private calendarAttempt: number = 0;
   @State private calendarImageState: CalendarImageState = CalendarImageState.Loading;
   private active: boolean = false;
@@ -168,13 +170,14 @@ export struct FeatureList {
       const result = JSON.parse(await this.client!.request('query', request)) as ListResult;
       if (!this.active || current !== this.epoch) return;
       if (reset && this.route === 'scores') this.scoreState = this.scoreState.newBatch();
+      const previousCampus = this.route === 'schoolCalendar' ? this.items[this.calendarIndex]?.id : undefined;
       this.items = reset ? result.items : this.items.concat(result.items);
       if (reset) { this.metrics = result.metrics || []; this.lastQuery = request; }
       if (reset || result.summary.length > 0) this.summary = result.summary;
       this.page = result.page;
       this.hasMore = result.hasMore;
       if (this.route === 'schoolCalendar') {
-        if (this.calendarIndex >= this.items.length) this.calendarIndex = 0;
+        this.calendarIndex = Math.max(0, this.items.findIndex((item: DisplayItem) => item.id === previousCampus));
         this.startCalendarImage();
       }
     } catch (error) {
@@ -375,19 +378,37 @@ export struct FeatureList {
     return this.items.length > 1 ? '校历 · ' + area : '校历（' + area + '）';
   }
 
-  private calendarImage(): string {
+  private startCalendarImage(retry: boolean = false): void {
     const item = this.items[this.calendarIndex];
-    return item?.image || item?.url || '';
+    const attempt = ++this.calendarAttempt;
+    this.calendarHint = '';
+    this.calendarSource = retry ? '' : item?.image ?? '';
+    this.calendarImageState = item?.url ? CalendarImageState.Loading : CalendarImageState.Failed;
+    if (item?.url) this.resolveCalendarImage(item, attempt);
   }
 
-  private startCalendarImage(): void {
-    this.calendarAttempt++;
-    this.calendarImageState = this.calendarImage() ? CalendarImageState.Loading : CalendarImageState.Failed;
+  private async resolveCalendarImage(item: DisplayItem, attempt: number): Promise<void> {
+    const request: FeatureUrlRequest = { url: item.url };
+    try {
+      const path = JSON.parse(await this.client!.request('cacheSchoolCalendar', request)) as string;
+      if (!this.active || this.route !== 'schoolCalendar') return;
+      item.image = path;
+      if (attempt !== this.calendarAttempt) return;
+      if (this.calendarSource !== path || this.calendarImageState === CalendarImageState.Failed) {
+        this.calendarSource = path;
+        this.calendarImageState = CalendarImageState.Loading;
+        this.calendarAttempt++;
+      }
+    } catch (error) {
+      if (!this.active || this.route !== 'schoolCalendar' || attempt !== this.calendarAttempt) return;
+      this.calendarHint = featureError(error as Error);
+      if (!this.calendarSource || this.calendarHint.includes('当前离线')) this.calendarImageState = CalendarImageState.Failed;
+    }
   }
 
   private retryCalendarImage(attempt: number): void {
     if (!this.active || this.route !== 'schoolCalendar' || attempt !== this.calendarAttempt) return;
-    if (this.calendarImage()) this.startCalendarImage();
+    if (this.items[this.calendarIndex]?.url) this.startCalendarImage(true);
     else this.load(true);
   }
 
@@ -413,13 +434,17 @@ export struct FeatureList {
     this.dialog.open();
   }
   private async shareCalendar(): Promise<void> {
-    if (!this.active || this.route !== 'schoolCalendar' || this.actionBusy || this.calendarImageState !== CalendarImageState.Ready) return;
+    if (!this.active || this.route !== 'schoolCalendar' || this.actionBusy || !this.items[this.calendarIndex]?.url) return;
     this.actionBusy = true;
     const current = this.epoch;
-    const attempt = this.calendarAttempt;
-    const request: FeatureUrlRequest = { url: this.items[this.calendarIndex].url || this.calendarImage() };
+    this.error = '';
+    const request: FeatureUrlRequest = { url: this.items[this.calendarIndex].url };
     try { await this.client!.request('shareSchoolCalendar', request); }
-    catch (error) { if (this.active && current === this.epoch && attempt === this.calendarAttempt) this.error = featureError(error as Error); }
+    catch (error) {
+      if (this.active && current === this.epoch && request.url === this.items[this.calendarIndex]?.url) {
+        this.getUIContext().getPromptAction().showToast({ message: featureError(error as Error) });
+      }
+    }
     finally { if (this.active && current === this.epoch) this.actionBusy = false; }
   }
 
@@ -757,7 +782,7 @@ export struct FeatureList {
     Column() {
       FeatureHeader({ title: this.route === 'schoolCalendar' ? this.calendarTitle() : featureTitle(this.route),
         action: this.headerAction(), actionIcon: this.headerIcon(), busy: this.actionBusy && !this.searchPage(),
-        actionEnabled: !this.actionBusy && (this.route !== 'schoolCalendar' || this.calendarImageState === CalendarImageState.Ready),
+        actionEnabled: !this.actionBusy && (this.route !== 'schoolCalendar' || !!this.items[this.calendarIndex]?.url),
         selectableTitle: this.route === 'schoolCalendar' && this.items.length > 1,
         onTitle: () => this.chooseCalendar(), onBack: () => this.onBack(), onAction: () => this.headerClick() })
       if (this.needsOptions()) { this.filters() }
@@ -776,7 +801,7 @@ export struct FeatureList {
               } else {
                 // 换校区或重试时重建图片节点；旧节点的回调始终携带原始请求序号。
                 ForEach([this.calendarAttempt], (attempt: number) => {
-                  SchoolCalendarCanvas({ image: this.calendarImage(), imageState: this.calendarImageState,
+                  SchoolCalendarCanvas({ image: this.calendarSource, imageState: this.calendarImageState, errorText: this.calendarHint,
                     onResult: (state: CalendarImageState) => this.calendarResult(attempt, state),
                     onRetry: () => this.retryCalendarImage(attempt) }).layoutWeight(1)
                 }, (attempt: number) => attempt.toString())

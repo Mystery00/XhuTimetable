@@ -1,10 +1,5 @@
 package vip.mystery0.xhu.timetable.nativeui
 
-import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.absolutePath
-import io.github.vinceglb.filekit.createDirectories
-import io.github.vinceglb.filekit.exists
-import io.github.vinceglb.filekit.write
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -22,7 +17,6 @@ import org.koin.core.qualifier.named
 import vip.mystery0.xhu.timetable.base.appVersionCode
 import vip.mystery0.xhu.timetable.base.appVersionName
 import vip.mystery0.xhu.timetable.config.Customisable
-import vip.mystery0.xhu.timetable.config.externalPictureDir
 import vip.mystery0.xhu.timetable.config.store.*
 import vip.mystery0.xhu.timetable.config.store.UserStore.withAutoLoginOnce
 import vip.mystery0.xhu.timetable.model.CustomUi
@@ -31,7 +25,6 @@ import vip.mystery0.xhu.timetable.module.HTTP_CLIENT_FILE
 import vip.mystery0.xhu.timetable.module.PRIVACY_URL
 import vip.mystery0.xhu.timetable.platform.ArkTsBridge
 import vip.mystery0.xhu.timetable.repository.BackgroundRepo
-import vip.mystery0.xhu.timetable.repository.SchoolCalendarRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.repository.UserRepo
 import vip.mystery0.xhu.timetable.ui.theme.BottomBarStyle
@@ -43,7 +36,6 @@ import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
-import vip.mystery0.xhu.timetable.utils.sha256
 
 object NativeSettings : KoinComponent {
     private val fileClient: HttpClient by inject(named(HTTP_CLIENT_FILE))
@@ -245,12 +237,8 @@ object NativeSettings : KoinComponent {
     }
 
     suspend fun shareSchoolCalendar(url: String) {
-        require(SchoolCalendarRepo.getList().any { it.imageUrl == url }) { "校历图片已更新，请刷新后重试" }
-        val directory = PlatformFile(externalPictureDir, "school-calendar/${url.sha256()}")
-        directory.createDirectories(false)
-        val file = PlatformFile(directory, "校历.${imageExtension(url)}")
-        if (!file.exists()) file.write(downloadImage(url))
-        ArkTsBridge.call("shareFiles", nativeJson.encodeToString(listOf(file.absolutePath())))
+        val path = NativeSchoolCalendar.image(url)
+        ArkTsBridge.call("shareFiles", nativeJson.encodeToString(listOf(path)))
     }
 
     private suspend fun setBackground(selection: String) {
@@ -262,14 +250,11 @@ object NativeSettings : KoinComponent {
         NativeImageFiles.useRemote(selected.remoteImageName()) { downloadImage(selected.imageUrl) }
     }
 
-    private suspend fun downloadImage(url: String): ByteArray {
+    internal suspend fun downloadImage(url: String): ByteArray {
         val response = fileClient.get(url)
         check(response.status.value in 200..299) { "图片下载失败，请稍后重试" }
         return response.body<ByteArray>().also { require(it.isNotEmpty() && it.size <= 25 * 1024 * 1024) { "图片为空或超过25MB" } }
     }
-
-    private fun imageExtension(url: String): String = url.substringBefore('?').substringAfterLast('.', "jpg")
-        .lowercase().takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "jpg"
 
     private fun boundedDecimal(value: String, min: Float, max: Float): Float {
         val number = value.toFloatOrNull() ?: error("请输入有效数字")

@@ -217,7 +217,8 @@ object NativeCore : KoinComponent {
             "calendarExportOptions" -> NativeCalendarExport.options()
             "calendarExportEvents" -> NativeCalendarExport.events(params)
             "options" -> NativeQueries.options(params)
-            "query" -> NativeQueries.query(params)
+            "query" -> if (params.text("kind") == "schoolCalendar") NativeSchoolCalendar.list() else NativeQueries.query(params)
+            "cacheSchoolCalendar" -> JsonPrimitive(NativeSchoolCalendar.image(params.text("url")))
             "autoScoreStatus" -> nativeJson.encodeToJsonElement(JobRepo.fetchAutoScoreJobStatus())
             "stopAutoScore" -> {
                 JobRepo.stopAutoScoreJob()

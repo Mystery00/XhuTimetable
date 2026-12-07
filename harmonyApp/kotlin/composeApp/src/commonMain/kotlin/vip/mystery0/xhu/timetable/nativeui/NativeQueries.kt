@@ -230,9 +230,6 @@ object NativeQueries {
             "courseColors" -> listResult("自定义课程颜色", CourseColorRepo.getCourseColorList(params.text("keywords")).map { (name, color) ->
                 displayItem(id = name, title = name, color = color.data.nativeHex(), selected = color.custom)
             })
-            "schoolCalendar" -> listResult("校历", SchoolCalendarRepo.getList().map {
-                displayItem(id = it.area, title = it.area, image = it.imageUrl, url = it.imageUrl)
-            })
             "backgrounds" -> {
                 val backgrounds = BackgroundRepo.getList()
                 val selectedPath = getConfigStore { backgroundImage?.absolutePath() }

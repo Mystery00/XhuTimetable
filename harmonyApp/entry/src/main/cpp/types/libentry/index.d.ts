@@ -14,6 +14,7 @@ export interface PlatformServices {
   copyText(text: string): Promise<string>;
   shareText(text: string): Promise<string>;
   downloadSplash(payload: string): Promise<string>;
+  validateSchoolCalendarImage(path: string): Promise<string>;
   packDiagnostics(id: string): Promise<string>;
   shareFiles(pathsJson: string): Promise<string>;
   terminate(payload: string): Promise<string>;

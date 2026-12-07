@@ -1,3 +1,4 @@
+import schoolCalendarCacheTest from './SchoolCalendarCache.test';
 import imageLifecycleTest from './ImageLifecycle.test';
 import imageCropTest from './ImageCrop.test';
 import dynamicSplashTest from './DynamicSplash.test';
@@ -20,4 +21,5 @@ export default function testsuite(): void {
   dynamicSplashTest();
   imageCropTest();
   imageLifecycleTest();
+  schoolCalendarCacheTest();
 }

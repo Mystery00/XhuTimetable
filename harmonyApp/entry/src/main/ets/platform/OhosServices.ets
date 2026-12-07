@@ -6,6 +6,7 @@ import { uiMaterial } from '@kit.ArkUI';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { BusinessError, deviceInfo, pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
+import { image } from '@kit.ImageKit';
 import { connection, http, webSocket } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
@@ -434,6 +435,20 @@ export class OhosServices {
   async downloadSplash(payload: string): Promise<string> {
     if (this.disposed) throw new Error('系统服务已释放');
     return downloadSplashImage(this.context.filesDir, payload, () => !this.disposed);
+  }
+
+  async validateSchoolCalendarImage(path: string): Promise<string> {
+    if (this.disposed) throw new Error('系统服务已释放');
+    const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY | fileIo.OpenMode.NOFOLLOW);
+    try {
+      const source = image.createImageSource(file.fd);
+      try {
+        const pixels = await source.createPixelMap({ desiredSize: { width: 1, height: 1 } });
+        await pixels.release();
+        return 'true';
+      } catch { return 'false'; }
+      finally { await source.release(); }
+    } finally { fileIo.closeSync(file); }
   }
 
   async packDiagnostics(id: string): Promise<string> {
