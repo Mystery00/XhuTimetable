@@ -1,3 +1,4 @@
+import imageLifecycleTest from './ImageLifecycle.test';
 import imageCropTest from './ImageCrop.test';
 import dynamicSplashTest from './DynamicSplash.test';
 import diagnosticExportTest from './DiagnosticExport.test';
@@ -18,4 +19,5 @@ export default function testsuite(): void {
   diagnosticExportTest();
   dynamicSplashTest();
   imageCropTest();
+  imageLifecycleTest();
 }

@@ -5,7 +5,6 @@ import io.github.vinceglb.filekit.dialogs.shareFile
 import vip.mystery0.xhu.timetable.fileLogWriter
 
 import androidx.lifecycle.viewModelScope
-import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
@@ -271,7 +270,7 @@ object NativeCore : KoinComponent {
             "pickBackground" -> {
                 val path = ArkTsBridge.call("pickImage", "background")
                 if (path.isNotBlank()) {
-                    setConfigStore { backgroundImage = PlatformFile(path) }
+                    NativeImageFiles.setBackground(path)
                     changed()
                 }
                 JsonNull
@@ -420,8 +419,7 @@ object NativeCore : KoinComponent {
             }
             else -> error("头像操作无效")
         }
-        setConfigStore { customAvatar = value }
-        ProfileImages.updateCustomAvatar(value)
+        NativeImageFiles.setAvatar(value)
         changed()
         return JsonNull
     }

@@ -354,7 +354,7 @@ export struct FeatureList {
 
   private selectBackground(item: DisplayItem): void {
     if (item.selected || item.id === 'local' || item.url.length === 0) return;
-    const request: FeatureSettingRequest = { key: 'backgroundImage', value: item.id === 'default' ? 'default' : item.url };
+    const request: FeatureSettingRequest = { key: 'backgroundImage', value: item.id };
     this.perform('setSetting', request);
   }
   private resetBackground(): void {

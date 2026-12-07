@@ -44,7 +44,6 @@ import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
 import vip.mystery0.xhu.timetable.utils.sha256
-import kotlin.time.Clock
 
 object NativeSettings : KoinComponent {
     private val fileClient: HttpClient by inject(named(HTTP_CLIENT_FILE))
@@ -158,7 +157,7 @@ object NativeSettings : KoinComponent {
             }
             "resetBackground" -> {
                 setCacheStore { hideSplashBefore = LocalDate.MIN }
-                setConfigStore { backgroundImage = null }
+                NativeImageFiles.setBackground(null)
                 return
             }
             "disablePoems", "showPoemsTranslate", "resetPoemsToken" -> {
@@ -254,15 +253,13 @@ object NativeSettings : KoinComponent {
         ArkTsBridge.call("shareFiles", nativeJson.encodeToString(listOf(file.absolutePath())))
     }
 
-    private suspend fun setBackground(url: String) {
-        if (url.isBlank() || url == "default") { setConfigStore { backgroundImage = null }; return }
-        val selected = BackgroundRepo.getList().firstOrNull { it.imageUrl == url } ?: error("背景图片不存在，请刷新后重试")
-        val bytes = downloadImage(selected.imageUrl)
-        val directory = PlatformFile(externalPictureDir, "background")
-        directory.createDirectories(false)
-        val file = PlatformFile(directory, "${url.sha256()}-${Clock.System.now().toEpochMilliseconds()}.${imageExtension(url)}")
-        file.write(bytes)
-        setConfigStore { backgroundImage = file }
+    private suspend fun setBackground(selection: String) {
+        if (selection.isBlank() || selection == "default") { NativeImageFiles.setBackground(null); return }
+        val id = selection.toLongOrNull()
+        val selected = BackgroundRepo.getList().firstOrNull {
+            if (id != null) it.backgroundId == id else it.imageUrl == selection
+        } ?: error("背景图片不存在，请刷新后重试")
+        NativeImageFiles.useRemote(selected.remoteImageName()) { downloadImage(selected.imageUrl) }
     }
 
     private suspend fun downloadImage(url: String): ByteArray {

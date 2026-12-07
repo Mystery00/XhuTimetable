@@ -8,6 +8,10 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.format
 import kotlinx.datetime.isoDayNumber
 import kotlinx.serialization.json.*
+import vip.mystery0.xhu.timetable.config.externalDocumentsDir
+import vip.mystery0.xhu.timetable.model.response.BackgroundResponse
+import vip.mystery0.xhu.timetable.viewmodel.Background
+import vip.mystery0.xhu.timetable.viewmodel.sanitizeBackgroundExtension
 import vip.mystery0.xhu.timetable.base.YearSelectDataLoader
 import vip.mystery0.xhu.timetable.config.store.EventBus
 import vip.mystery0.xhu.timetable.config.store.MenuStore
@@ -40,6 +44,12 @@ import vip.mystery0.xhu.timetable.utils.thingTimeFormatter
 import vip.mystery0.xhu.timetable.viewmodel.AreaSelectDataLoader
 import vip.mystery0.xhu.timetable.viewmodel.suggestClassroomPeriods
 import kotlin.uuid.Uuid
+
+internal fun BackgroundResponse.remoteImageName(): RemoteImageName {
+    val key = Background(backgroundId, resourceId, thumbnailUrl, imageUrl).getHashKey()
+    val ext = sanitizeBackgroundExtension(imageUrl).takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "jpg"
+    return RemoteImageName(key, imageUrl.sha256(), ext)
+}
 
 object NativeQueries {
     private const val PAGE_SIZE = 20
@@ -226,10 +236,8 @@ object NativeQueries {
             "backgrounds" -> {
                 val backgrounds = BackgroundRepo.getList()
                 val selectedPath = getConfigStore { backgroundImage?.absolutePath() }
-                val selectedFileName = selectedPath?.substringAfterLast('/')
-                val selectedBackground = backgrounds.firstOrNull {
-                    selectedFileName?.matches(Regex("${it.imageUrl.sha256()}-\\d+\\.(jpg|jpeg|png|webp)")) == true
-                }
+                val root = externalDocumentsDir.absolutePath()
+                val selectedBackground = backgrounds.firstOrNull { it.remoteImageName().matches(root, selectedPath) }
                 val items = mutableListOf(displayItem(
                     id = "default", title = "默认背景", image = "main_bg.png", url = "default",
                     selected = selectedPath == null,
