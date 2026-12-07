@@ -50,7 +50,22 @@ export default function diagnosticExportTest(): void {
       }
     });
 
-    it('后台刷盘并导出真实运行日志和上次崩溃，解压可回读', 0, async () => {
+    it('首次崩溃时创建诊断目录并保留完整记录', 0, () => {
+      const context = abilityDelegatorRegistry.getAbilityDelegator().getAppContext();
+      const root = context.cacheDir + '/first-crash-' + util.generateRandomUUID(true);
+      fileIo.mkdirSync(root);
+      try {
+        recordArkCrash(root, 'First crash');
+        const dir = root + '/diagnostics';
+        const names = fileIo.listFileSync(dir);
+        expect(names.length).assertEqual(1);
+        expect(fileIo.readTextSync(dir + '/' + names[0]).endsWith('Z FATAL [ArkTS]\nFirst crash\n')).assertTrue();
+      } finally {
+        fileIo.rmdirSync(root);
+      }
+    });
+
+    it('后台刷盘并导出运行日志及已有目录中的两条连续崩溃记录，解压可回读', 0, async () => {
       const context = abilityDelegatorRegistry.getAbilityDelegator().getAppContext() as common.UIAbilityContext;
       const root = context.cacheDir + '/diagnostic-test-' + util.generateRandomUUID(true);
       const files = root + '/files';
@@ -61,7 +76,16 @@ export default function diagnosticExportTest(): void {
       const requests = new NativeRequests((message: string) => nativeApi.dispatch(message));
       services.setMessageHandler((message: string) => requests.receive(message));
       try {
-        recordArkCrash(files, 'FixtureError: simulated crash\n    at fixtureStackFrame');
+        const dir = files + '/diagnostics';
+        fileIo.mkdirSync(dir);
+        const details = ['FixtureError: first crash\n    at firstFrame', 'FixtureError: second crash\n    at secondFrame'];
+        for (const detail of details) recordArkCrash(files, detail);
+        const crashes = fileIo.listFileSync(dir);
+        expect(crashes.length).assertEqual(2);
+        const reports = crashes.map((name: string) => fileIo.readTextSync(dir + '/' + name));
+        for (const detail of details) {
+          expect(reports.some((report: string) => report.endsWith('Z FATAL [ArkTS]\n' + detail + '\n'))).assertTrue();
+        }
         const ignored = fileIo.openSync(files + '/diagnostics/private.log', fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
         try { fileIo.writeSync(ignored.fd, 'Exclude this fixture'); } finally { fileIo.closeSync(ignored); }
         const nested = 'crash-' + util.generateRandomUUID(true) + '.log';
@@ -99,10 +123,10 @@ export default function diagnosticExportTest(): void {
         const rotated = names.find((name: string) => name.startsWith('runtime-'))!;
         expect(fileIo.statSync(output + '/' + rotated).size).assertEqual(maxBytes);
         expect(fileIo.readTextSync(output + '/runtime.log').includes('Harmony application initialized')).assertTrue();
-        const crash = names.find((name: string) => name.startsWith('crash-'))!;
-        const report = fileIo.readTextSync(output + '/' + crash);
-        expect(report.includes('Z FATAL [ArkTS]')).assertTrue();
-        expect(report.includes('FixtureError: simulated crash\n    at fixtureStackFrame')).assertTrue();
+        expect(names.filter((name: string) => name.startsWith('crash-')).length).assertEqual(2);
+        crashes.forEach((name: string, index: number) => {
+          expect(fileIo.readTextSync(output + '/' + name)).assertEqual(reports[index]);
+        });
         expect(fileIo.listFileSync(cache + '/diagnostic-exports').length).assertEqual(1);
       } finally {
         nativeApi.disposeCore();

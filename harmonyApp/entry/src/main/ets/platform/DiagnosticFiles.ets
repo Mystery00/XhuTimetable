@@ -1,5 +1,5 @@
 import { util } from '@kit.ArkTS';
-import { zlib } from '@kit.BasicServicesKit';
+import { BusinessError, zlib } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 
 const exportId: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -7,7 +7,15 @@ const exportId: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 // 崩溃时业务线程可能已无法响应，直接同步留档，完整写入后才对导出器可见。
 export function recordArkCrash(filesDir: string, detail: string): void {
   const dir = filesDir + '/diagnostics';
-  fileIo.mkdirSync(dir, true);
+  if (!fileIo.accessSync(dir)) {
+    try {
+      fileIo.mkdirSync(dir);
+    } catch (error) {
+      // Kotlin 日志写入器可能刚刚创建了该目录，继续用 lstat 核验实际类型。
+      const cause = error as BusinessError;
+      if (cause.code !== 13900015) throw new Error(`创建诊断目录失败（${cause.code}）：${cause.message}`);
+    }
+  }
   if (!fileIo.lstatSync(dir).isDirectory()) throw new Error('诊断目录不可用');
   const path = dir + '/crash-' + util.generateRandomUUID(true) + '.log';
   const temp = path + '.tmp';
