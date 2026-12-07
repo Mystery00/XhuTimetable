@@ -83,7 +83,11 @@ export struct FeatureSettings {
     const current = this.epoch;
     const request: FeatureSettingRequest = { key: key, value: value };
     try {
-      await this.client!.request('setSetting', request);
+      const previous = this.items.find((item: SettingItem) => item.key === key)?.value;
+      const enablingReminder = ((key === 'notifyCourse' || key === 'notifyExam') && value === 'true' && previous === 'false') ||
+        (key === 'notifyTime' && value.length > 0 && previous === '' &&
+          this.items.some((item: SettingItem) => (item.key === 'notifyCourse' || item.key === 'notifyExam') && item.value === 'true'));
+      await this.client!.request('setSetting', request, enablingReminder);
       if (!this.active || current !== this.epoch) return;
       if (successMessage) this.getUIContext().getPromptAction().showToast({ message: successMessage });
       this.onChanged();
@@ -94,7 +98,10 @@ export struct FeatureSettings {
       if (this.active && current === this.epoch) {
         this.error = featureError(error as Error);
         this.busyKey = '';
-        this.items = this.items.slice();
+        this.switchRevision++;
+        if (key === 'notifyCourse' || key === 'notifyExam' || key === 'notifyTime') {
+          this.getUIContext().getPromptAction().showToast({ message: this.error });
+        }
       }
     }
   }
@@ -174,6 +181,22 @@ export struct FeatureSettings {
       return;
     }
     this.dialog?.close();
+    if (item.key === 'notifyTime') {
+      const parts = (item.value || '20:30').split(':');
+      const selected = new Date();
+      selected.setHours(Number(parts[0]), Number(parts[1]), 0, 0);
+      const current = this.epoch;
+      this.getUIContext().showTimePickerDialog({
+        selected: selected,
+        useMilitaryTime: true,
+        onAccept: (result: TimePickerResult) => {
+          if (!this.active || current !== this.epoch) return;
+          const time = result.hour.toString().padStart(2, '0') + ':' + result.minute.toString().padStart(2, '0');
+          this.update(item.key, time);
+        }
+      });
+      return;
+    }
     if (item.type === 'time') {
       this.dialog = new CustomDialogController({ builder: SettingTimeDialog({ title: '自动切换明日课表时间',
         initialValue: item.value, onConfirm: (value: string) => this.update(item.key, value) }),

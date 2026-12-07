@@ -49,6 +49,7 @@ class CalendarServices extends OhosServices {
   async shareFiles(value: string): Promise<string> { this.shared = JSON.parse(value) as string[]; return ''; }
   async setColorMode(value: string): Promise<string> { return ''; }
   async syncWidgetSnapshot(value: string): Promise<string> { return ''; }
+  async syncReminders(plan: string): Promise<string> { return ''; }
   offline(): void { this.online = false; nativeApi.updateNetworkState(false); }
 }
 

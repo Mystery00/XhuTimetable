@@ -3,6 +3,8 @@ export interface PlatformServices {
   cancelHttp(requestId: string): Promise<string>;
   encryptLoginPassword(requestJson: string): Promise<string>;
   nativeMessage(message: string): Promise<string>;
+  requestReminderPermission(payload: string): Promise<string>;
+  syncReminders(payload: string): Promise<string>;
   readLicenses(payload: string): Promise<string>;
   openUrl(url: string): Promise<string>;
   pickImage(payload: string): Promise<string>;

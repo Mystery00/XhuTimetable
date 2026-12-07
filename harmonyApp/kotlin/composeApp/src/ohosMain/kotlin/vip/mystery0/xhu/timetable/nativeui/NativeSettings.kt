@@ -36,6 +36,8 @@ import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
+import vip.mystery0.xhu.timetable.utils.timeFormatter
+import kotlin.reflect.KMutableProperty1
 
 object NativeSettings : KoinComponent {
     private val fileClient: HttpClient by inject(named(HTTP_CLIENT_FILE))
@@ -98,9 +100,11 @@ object NativeSettings : KoinComponent {
                     setting("disableBackgroundWhenNight", "夜间模式自动禁用背景图", disableBackgroundWhenNight.toString(), "toggle", "开启深色模式时自动使用纯色暗底，保护视力", "外观与界面", icon = "ic_action_disable_when_night"),
                     setting("enableCalendarView", "启用月历日程视图", enableCalendarView.toString(), "toggle", if (multiAccountMode) "多账号模式下暂不支持日历视图" else "以日程流形式浏览整学期课程与事项", "外观与界面", icon = "ic_enable_calendar_view", enabled = !multiAccountMode),
                     setting("resetBackground", "重置启动图隐藏与背景缓存", "", "action", "恢复启动图展示，或清除异常背景图", "外观与界面", icon = "ic_action_clear_splash"),
-                    setting("notifyCourse", "课程提醒", "false", "toggle", "鸿蒙系统提醒尚未接入", "通知提醒", icon = "ic_action_notify_course", enabled = false),
-                    setting("notifyExam", "考试提醒", "false", "toggle", "鸿蒙系统提醒尚未接入", "通知提醒", icon = "ic_action_notify_exam", enabled = false),
-                    setting("notifyTime", "每日提醒时间", "", "time", "鸿蒙系统提醒尚未接入", "通知提醒", icon = "ic_action_notify_time", enabled = false),
+                    setting("notifyCourse", "课程提醒", notifyCourse.toString(), "toggle", "", "通知提醒", icon = "ic_action_notify_course"),
+                    setting("notifyExam", "考试提醒", notifyExam.toString(), "toggle", "", "通知提醒", icon = "ic_action_notify_exam"),
+                    setting("notifyTime", "每日提醒时间", notifyTime?.format(Formatter.TIME_NO_SECONDS).orEmpty(), "time",
+                        notifyTime?.let { "将在每天 ${it.format(timeFormatter)} 发送提醒" } ?: "已关闭，点击开关即可开启并设定时间",
+                        "通知提醒", icon = "ic_action_notify_time"),
                     setting("disablePoems", "禁用今日诗词", PoemsStore.disablePoems.toString(), "toggle", "关闭今日课程顶部的每日诗词卡片", "今日诗词", icon = "ic_poems"),
                     setting("showPoemsTranslate", "显示诗词大意", PoemsStore.showPoemsTranslate.toString(), "toggle", "展开诗词详情时附带译文解析", "今日诗词", icon = "ic_action_view"),
                     setting("resetPoemsToken", "重置诗词 Token", "", "action", "若长期无法显示今日诗词，点击重置缓存凭证", "今日诗词", icon = "ic_sync"),
@@ -136,6 +140,25 @@ object NativeSettings : KoinComponent {
 
     suspend fun set(key: String, value: String) {
         when (key) {
+            "notifyCourse", "notifyExam", "notifyTime" -> {
+                if (requestsReminderPermission(key, value)) {
+                    check(ArkTsBridge.call("requestReminderPermission", "") == "true") {
+                        "未获得通知权限，请在系统设置中允许西瓜课表发送通知后重试"
+                    }
+                }
+                when (key) {
+                    "notifyCourse", "notifyExam" -> {
+                        val enabled = value.toBooleanStrictOrNull() ?: error("开关值无效")
+                        val property = if (key == "notifyCourse") ConfigStore::notifyCourse else ConfigStore::notifyExam
+                        saveReminderSetting(property, enabled)
+                    }
+                    else -> {
+                        val time = if (value.isEmpty()) null else LocalTime.parse(value)
+                        saveReminderSetting(ConfigStore::notifyTime, time)
+                    }
+                }
+                return
+            }
             "backgroundImage" -> { setBackground(value); return }
             "campus" -> {
                 require(value.isNotBlank()) { "请选择校区" }
@@ -218,6 +241,27 @@ object NativeSettings : KoinComponent {
             Theme.nightMode.value = getConfigStore { nightMode }
             ArkTsBridge.call("setColorMode", getConfigStore { nightMode.name })
         }
+    }
+
+    suspend fun requestsReminderPermission(key: String, value: String): Boolean = when (key) {
+        "notifyCourse" -> value == "true" && getConfigStore { !notifyCourse }
+        "notifyExam" -> value == "true" && getConfigStore { !notifyExam }
+        "notifyTime" -> value.isNotEmpty() && getConfigStore { notifyTime == null && (notifyCourse || notifyExam) }
+        else -> false
+    }
+
+    private suspend fun <T> saveReminderSetting(property: KMutableProperty1<ConfigStore, T>, value: T) {
+        var restore: ConfigStore.() -> Unit = {}
+        NativeReminders.editSettings(
+            change = {
+                setConfigStore {
+                    val previous = property.get(this)
+                    restore = { property.set(this, previous) }
+                    property.set(this, value)
+                }
+            },
+            rollback = { setConfigStore { restore() } },
+        )
     }
 
     suspend fun saveAppearance(values: JsonObject) {

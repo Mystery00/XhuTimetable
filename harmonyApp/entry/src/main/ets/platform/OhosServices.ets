@@ -15,6 +15,7 @@ import { downloadSplashImage } from './SplashDownload';
 import { compressDiagnostics } from './DiagnosticFiles';
 import { encryptLoginPassword as encryptPassword } from './LoginEncryption';
 import { saveSnapshotAndRefreshAll } from '../widget/WidgetStore';
+import { ReminderService, requestReminderPermission } from './ReminderService';
 
 interface AppInfo {
   bundleName: string;
@@ -87,6 +88,7 @@ class FeedbackConnection {
 }
 
 export class OhosServices {
+  private reminders: ReminderService;
   private editor?: CropEditor;
   private picking = false;
   private context: common.UIAbilityContext;
@@ -105,7 +107,19 @@ export class OhosServices {
 
   constructor(context: common.UIAbilityContext, editor?: CropEditor) {
     this.context = context;
+    this.reminders = new ReminderService(context);
     this.editor = editor;
+  }
+
+  async requestReminderPermission(payload: string): Promise<string> {
+    if (this.disposed) throw new Error('系统服务已释放');
+    return String(await requestReminderPermission(this.context));
+  }
+
+  async syncReminders(payload: string): Promise<string> {
+    if (this.disposed) throw new Error('系统服务已释放');
+    await this.reminders.sync(payload);
+    return '';
   }
 
   setMessageHandler(handler: ((message: string) => void) | undefined): void {

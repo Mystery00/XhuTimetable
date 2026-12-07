@@ -62,6 +62,9 @@ object NativeCore : KoinComponent {
     private val loginMutex = Mutex()
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val widgetSyncRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val reminderSyncRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private var refreshReminderExams = false
+    private var refreshReminderCourses = false
 
     @OptIn(FlowPreview::class)
     fun start() {
@@ -81,10 +84,33 @@ object NativeCore : KoinComponent {
         scope.launch {
             WidgetRefreshSignal.changes.drop(1).collect {
                 scheduleWidgetSync()
+                scheduleReminderSync()
+            }
+        }
+        scope.launch {
+            reminderSyncRequests.debounce(300).collect {
+                val refresh = refreshReminderExams
+                val courses = refreshReminderCourses
+                refreshReminderExams = false
+                refreshReminderCourses = false
+                try {
+                    NativeReminders.sync(refresh, courses)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    co.touchlab.kermit.Logger.w("Reminder sync failed", error)
+                }
             }
         }
         scope.launch {
             EventBus.flow.collect { event ->
+                when (event.peekContent()) {
+                    EventType.CHANGE_SHOW_CUSTOM_COURSE -> scheduleReminderSync(refreshCourses = true)
+                    EventType.CHANGE_TERM_START_TIME, EventType.CHANGE_CURRENT_YEAR_AND_TERM,
+                    EventType.USER_LIST_CHANGED, EventType.CHANGE_MAIN_USER, EventType.MAIN_USER_LOGOUT,
+                    EventType.MULTI_MODE_CHANGED, EventType.CHANGE_CAMPUS -> scheduleReminderSync()
+                    else -> Unit
+                }
                 when (event.peekContent()) {
                     EventType.CHANGE_TERM_START_TIME, EventType.CHANGE_SHOW_CUSTOM_COURSE,
                     EventType.CHANGE_SHOW_CUSTOM_THING, EventType.CHANGE_COURSE_COLOR,
@@ -110,6 +136,8 @@ object NativeCore : KoinComponent {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val response = try {
                 val timeout = when {
+                    request.action == "setSetting" && NativeSettings.requestsReminderPermission(
+                        request.payload.text("key"), request.payload.text("value")) -> Long.MAX_VALUE
                     request.action == "pickBackground" || (request.action == "avatar" && request.payload.text("mode") == "pick") -> Long.MAX_VALUE
                     request.action in setOf("avatar", "reportLog") -> 180_000L
                     else -> 25_000L
@@ -176,6 +204,7 @@ object NativeCore : KoinComponent {
                     setConfigStore { customTermStartDate = Customisable.clearCustom(LocalDate.MIN) }
                 }
                 StartRepo.pendingTermStartChangeAlert = null
+                scheduleReminderSync()
                 reloadHome()
                 changed()
                 return JsonNull
@@ -185,6 +214,7 @@ object NativeCore : KoinComponent {
         return when (action) {
             "home" -> homeSnapshot(home())
             "resumeHome" -> {
+                scheduleReminderSync()
                 val today = LocalDate.now()
                 val showTomorrow = getConfigStore { showTomorrowCourseTime }?.let { LocalTime.now() > it } ?: false
                 if (mainModel != null && (homeDate != today || mainModel?.showTomorrowCourse?.value != showTomorrow)) {
@@ -200,6 +230,7 @@ object NativeCore : KoinComponent {
                 JsonNull
             }
             "refresh" -> {
+                scheduleReminderSync(refreshExams = true, refreshCourses = true)
                 home().errorMessage.value = ""
                 home().refreshCloudDataToState()
                 JsonNull
@@ -217,7 +248,9 @@ object NativeCore : KoinComponent {
             "calendarExportOptions" -> NativeCalendarExport.options()
             "calendarExportEvents" -> NativeCalendarExport.events(params)
             "options" -> NativeQueries.options(params)
-            "query" -> if (params.text("kind") == "schoolCalendar") NativeSchoolCalendar.list() else NativeQueries.query(params)
+            "query" -> if (params.text("kind") == "schoolCalendar") NativeSchoolCalendar.list() else NativeQueries.query(params).also {
+                if (params.text("kind") == "exams" && params.number("page", 1) == 1) scheduleReminderSync(refreshExams = true)
+            }
             "cacheSchoolCalendar" -> JsonPrimitive(NativeSchoolCalendar.image(params.text("url")))
             "autoScoreStatus" -> nativeJson.encodeToJsonElement(JobRepo.fetchAutoScoreJobStatus())
             "stopAutoScore" -> {
@@ -252,15 +285,20 @@ object NativeCore : KoinComponent {
             "setSetting" -> {
                 val key = params.text("key")
                 NativeSettings.set(key, params.text("value"))
+                if (key in setOf("notifyCourse", "notifyExam", "notifyTime")) return JsonNull
                 if (key == "debugMode") return JsonNull
                 if (key == "revokePrivacy") {
                     stopRuntime()
                     changed()
+                    NativeReminders.clearOutdated()
                     return JsonNull
                 }
+                if (key in setOf("termStartDate", "resetTermStartDate")) scheduleReminderSync()
+                if (key in setOf("multiAccountMode", "yearTerm")) syncReminderOwner()
                 if (key in setOf("disablePoems", "showPoemsTranslate", "resetPoemsToken")) mainModel?.reloadPoems()
                 reloadHome()
                 if (key in setOf("yearTerm", "campus", "multiAccountMode", "showCustomCourseOnWeek", "showCustomThing")) {
+                    scheduleReminderSync()
                     home().refreshCloudDataToState()
                 }
                 changed()
@@ -290,7 +328,7 @@ object NativeCore : KoinComponent {
         } catch (_: Exception) {
             null
         } else null
-        if (privacy) startRuntime()
+        if (privacy) startRuntime() else if (coldStart) scheduleReminderSync()
         scheduleWidgetSync()
         val avatar = getConfigStore { customAvatar }.ifBlank {
             val suffix = (user?.info?.name.orEmpty().md5().take(2).toInt(16) % 4) + 1
@@ -329,6 +367,7 @@ object NativeCore : KoinComponent {
         if (runtimeScope != null) return
         val runtime = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
         runtimeScope = runtime
+        scheduleReminderSync()
         initFeature()
         var poemsEnabled = AppFeature.JRSC.isEnabled()
         runtime.launch {
@@ -361,6 +400,7 @@ object NativeCore : KoinComponent {
                 }
             }
             reloadHome()
+            scheduleReminderSync()
             changed()
         }
     }
@@ -374,6 +414,7 @@ object NativeCore : KoinComponent {
         model.login(username, password)
         val state = model.loginState.first { !it.loading }
         if (state.success) {
+            syncReminderOwner()
             resetHome()
             home().refreshCloudDataToState()
             changed()
@@ -388,7 +429,8 @@ object NativeCore : KoinComponent {
     private suspend fun account(params: JsonObject): JsonElement {
         val id = params.text("id")
         val user = UserStore.getUserByStudentId(id) ?: error("账号不存在或已退出登录")
-        when (params.text("operation")) {
+        val operation = params.text("operation")
+        when (operation) {
             "main" -> UserStore.setMainUser(user)
             "logout" -> UserStore.logout(id)
             "refresh" -> {
@@ -398,6 +440,7 @@ object NativeCore : KoinComponent {
             }
             else -> error("账号操作无效")
         }
+        if (operation == "refresh") scheduleReminderSync() else syncReminderOwner()
         closeNativeFeedback()
         resetHome()
         if (UserStore.isLogin()) home().refreshCloudDataToState()
@@ -479,6 +522,20 @@ object NativeCore : KoinComponent {
 
     private fun scheduleWidgetSync() {
         widgetSyncRequests.tryEmit(Unit)
+    }
+
+    private fun scheduleReminderSync(refreshExams: Boolean = false, refreshCourses: Boolean = false) {
+        if (refreshExams) refreshReminderExams = true
+        if (refreshCourses) refreshReminderCourses = true
+        reminderSyncRequests.tryEmit(Unit)
+    }
+
+    private suspend fun syncReminderOwner() {
+        try {
+            NativeReminders.clearOutdated()
+        } finally {
+            scheduleReminderSync()
+        }
     }
 
     private suspend fun syncWidgetsNow() {

@@ -1,3 +1,5 @@
+import reminderServiceTest from './ReminderService.test';
+import reminderSettingsTest from './ReminderSettings.test';
 import feedbackMessagesTest from './FeedbackMessages.test';
 import schoolCalendarCacheTest from './SchoolCalendarCache.test';
 import imageLifecycleTest from './ImageLifecycle.test';
@@ -24,4 +26,6 @@ export default function testsuite(): void {
   imageLifecycleTest();
   schoolCalendarCacheTest();
   feedbackMessagesTest();
+  reminderSettingsTest();
+  reminderServiceTest();
 }

@@ -47,6 +47,7 @@ class FeedbackServices extends OhosServices {
   }
   async setColorMode(value: string): Promise<string> { return ''; }
   async syncWidgetSnapshot(value: string): Promise<string> { return ''; }
+  async syncReminders(plan: string): Promise<string> { return ''; }
 }
 interface Url { url: string; }
 function write(path: string, value: string): void {

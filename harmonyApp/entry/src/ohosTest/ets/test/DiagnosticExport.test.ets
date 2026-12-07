@@ -26,6 +26,7 @@ class DiagnosticTestServices extends OhosServices {
   async requestHttp(requestJson: string): Promise<string> { throw new Error('Offline test'); }
   async setColorMode(value: string): Promise<string> { return ''; }
   async syncWidgetSnapshot(snapshotJson: string): Promise<string> { return ''; }
+  async syncReminders(plan: string): Promise<string> { return ''; }
 }
 
 export default function diagnosticExportTest(): void {

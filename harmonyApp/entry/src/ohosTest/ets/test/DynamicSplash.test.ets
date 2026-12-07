@@ -17,6 +17,7 @@ class OfflineSplashServices extends OhosServices {
   async downloadSplash(payload: string): Promise<string> { throw new Error('Offline fixture'); }
   async setColorMode(value: string): Promise<string> { return ''; }
   async syncWidgetSnapshot(payload: string): Promise<string> { return ''; }
+  async syncReminders(plan: string): Promise<string> { return ''; }
 }
 
 function writeFixture(path: string, data: string): void {

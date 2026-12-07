@@ -87,6 +87,7 @@ struct Index {
   @State @Watch('updateSystemBars') private splash: LaunchSplash | undefined = undefined;
   @State private starting: boolean = true;
   @State private error: string = '';
+  @StorageProp('reminderHomeRequest') @Watch('openReminderHome') private reminderHomeRequest: number = 0;
   @State private selectedTab: string = 'today';
   @State private routes: string[] = [];
   @State private acceptingPrivacy: boolean = false;
@@ -517,6 +518,13 @@ struct Index {
 
   private route(): string {
     return this.routes[this.routes.length - 1] ?? '';
+  }
+
+  private openReminderHome(): void {
+    this.hideKeyboard();
+    this.finishCrop();
+    this.routes = [];
+    this.selectedTab = 'today';
   }
 
   private goBack(): void {

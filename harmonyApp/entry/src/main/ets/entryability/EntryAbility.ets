@@ -1,4 +1,4 @@
-import { Configuration, ConfigurationConstant, errorManager, UIAbility } from '@kit.AbilityKit';
+import { Configuration, ConfigurationConstant, errorManager, UIAbility, Want } from '@kit.AbilityKit';
 import { process } from '@kit.ArkTS';
 import nativeApi from 'libentry.so';
 import { recordArkCrash } from '../platform/DiagnosticFiles';
@@ -22,6 +22,12 @@ export default class EntryAbility extends UIAbility {
     });
     AppStorage.setOrCreate('harmonyDark', this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+  }
+
+  onNewWant(want: Want): void {
+    if (want.parameters?.['reminderHome'] === true) {
+      AppStorage.setOrCreate('reminderHomeRequest', (AppStorage.get<number>('reminderHomeRequest') ?? 0) + 1);
+    }
   }
 
   onBackground(): void {

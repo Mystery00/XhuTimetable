@@ -36,13 +36,14 @@ export class NativeRequests {
     this.send = send;
   }
 
-  request(action: string, payload: Object = new Object()): Promise<string> {
+  request(action: string, payload: Object = new Object(), awaitingPermission: boolean = false): Promise<string> {
     if (this.disposed) {
       return Promise.reject(new Error('业务连接已关闭'));
     }
     const id = Date.now().toString(36) + '-' + (++NativeRequests.nextId).toString(36);
     return new Promise<string>((resolve, reject) => {
-      const interactive = action === 'pickBackground' || (action === 'avatar' && (payload as AvatarMode).mode === 'pick');
+      const interactive = (action === 'setSetting' && awaitingPermission) || action === 'pickBackground' ||
+        (action === 'avatar' && (payload as AvatarMode).mode === 'pick');
       const timer = interactive ? -1 : setTimeout(() => {
         const pending = this.take(id);
         pending?.reject(new Error('请求超时，请检查网络后重试'));
@@ -167,14 +168,14 @@ export class NativeClient {
     }
   }
 
-  request(action: string, payload: Object = new Object()): Promise<string> {
+  request(action: string, payload: Object = new Object(), awaitingPermission: boolean = false): Promise<string> {
     if (this.disposed) {
       return Promise.reject(new Error('业务连接已关闭'));
     }
     if (!this.started) {
       return Promise.reject(new Error('业务连接尚未初始化'));
     }
-    return this.requests.request(action, payload);
+    return this.requests.request(action, payload, awaitingPermission);
   }
 
   subscribe(listener: () => void): () => void {

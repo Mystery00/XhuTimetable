@@ -44,6 +44,7 @@ class ImageServices extends OhosServices {
   }
   async setColorMode(value: string): Promise<string> { return ''; }
   async syncWidgetSnapshot(payload: string): Promise<string> { return ''; }
+  async syncReminders(plan: string): Promise<string> { return ''; }
 }
 
 async function withSandbox(run: (files: string, api: NativeRequests, services: ImageServices) => Promise<void>,
