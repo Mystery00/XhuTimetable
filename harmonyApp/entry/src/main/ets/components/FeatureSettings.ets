@@ -126,10 +126,27 @@ export struct FeatureSettings {
     } else this.onNavigate(route);
   }
 
+  private async reportLog(): Promise<void> {
+    this.busyKey = 'diagnostics';
+    this.error = '';
+    const current = this.epoch;
+    try {
+      await this.client!.request('reportLog');
+    } catch (error) {
+      if (this.active && current === this.epoch) {
+        this.error = featureError(error as Error);
+        this.getUIContext().getPromptAction().showToast({ message: this.error });
+      }
+    } finally {
+      if (this.active && current === this.epoch) this.busyKey = '';
+    }
+  }
+
   private edit(item: SettingItem): void {
     if (this.busyKey.length > 0 || this.loading || item.enabled === false) return;
     if (item.type === 'navigate' || item.type === 'switchNavigation') { this.navigate(item); return; }
     if (item.type === 'toggle') { this.update(item.key, (item.value !== 'true').toString()); return; }
+    if (item.key === 'diagnostics') { this.reportLog(); return; }
     if (item.type === 'action') {
       let message = item.summary || '确定执行此操作吗？';
       let confirm = '确定';

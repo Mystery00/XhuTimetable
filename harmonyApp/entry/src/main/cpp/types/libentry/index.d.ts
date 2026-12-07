@@ -13,11 +13,13 @@ export interface PlatformServices {
   feedbackSnapshot(payload: string): Promise<string>;
   copyText(text: string): Promise<string>;
   shareText(text: string): Promise<string>;
+  packDiagnostics(id: string): Promise<string>;
   shareFiles(pathsJson: string): Promise<string>;
   terminate(payload: string): Promise<string>;
 }
 
 export const initializeCore: (filesDir: string, cacheDir: string, appInfo: string, services: PlatformServices) => void;
 export const dispatch: (request: string) => void;
+export const flushLogs: () => void;
 export const disposeCore: () => void;
 export const updateNetworkState: (connected: boolean) => void;

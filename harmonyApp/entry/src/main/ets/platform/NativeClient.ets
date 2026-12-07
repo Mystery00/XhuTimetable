@@ -42,7 +42,7 @@ export class NativeRequests {
       const timer = setTimeout(() => {
         const pending = this.take(id);
         pending?.reject(new Error('请求超时，请检查网络后重试'));
-      }, action === 'pickBackground' || action === 'avatar' ? 180000 : 30000);
+      }, action === 'pickBackground' || action === 'avatar' || action === 'reportLog' ? 180000 : 30000);
       this.pending.set(id, { resolve: resolve, reject: reject, timer: timer });
       try {
         const request: NativeRequest = { id: id, action: action, payload: payload };

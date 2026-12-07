@@ -1,5 +1,9 @@
 package vip.mystery0.xhu.timetable.nativeui
 
+import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.dialogs.shareFile
+import vip.mystery0.xhu.timetable.fileLogWriter
+
 import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.*
@@ -102,7 +106,7 @@ object NativeCore : KoinComponent {
         val currentGeneration = generation
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val response = try {
-                val timeout = if (request.action in setOf("avatar", "pickBackground")) 180_000L else 25_000L
+                val timeout = if (request.action in setOf("avatar", "pickBackground", "reportLog")) 180_000L else 25_000L
                 val data = withTimeout(timeout) { execute(request.action, request.payload) }
                 buildJsonObject { put("id", request.id); put("data", data); put("error", "") }
             } catch (_: TimeoutCancellationException) {
@@ -150,6 +154,10 @@ object NativeCore : KoinComponent {
         when (action) {
             "login" -> return login(params)
             "loginHelpDismiss" -> { loginModel?.dismissHelpDialog(); return JsonNull }
+            "reportLog" -> {
+                FileKit.shareFile(fileLogWriter.prepareSendFile())
+                return JsonNull
+            }
             "copyText" -> { ArkTsBridge.call("copyText", params.text("text")); return JsonNull }
             "share" -> { ArkTsBridge.call("shareText", params.text("text")); return JsonNull }
             "feedbackClose" -> { closeNativeFeedback(); return JsonNull }

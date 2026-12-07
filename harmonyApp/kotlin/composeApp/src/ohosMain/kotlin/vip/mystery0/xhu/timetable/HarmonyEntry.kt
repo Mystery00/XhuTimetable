@@ -1,5 +1,8 @@
 package vip.mystery0.xhu.timetable
 
+import co.touchlab.kermit.Logger
+import kotlin.native.setUnhandledExceptionHook
+import kotlin.native.terminateWithUnhandledException
 import io.github.vinceglb.filekit.absolutePath
 import io.github.vinceglb.filekit.dialogs.initializeFileSharing
 import io.github.vinceglb.filekit.initializeFileKit
@@ -33,6 +36,14 @@ fun initializeHarmony(env: napi_env, filesDir: napi_value, cacheDir: napi_value,
         }
         if (!applicationInitialized) {
             initLogger()
+            setUnhandledExceptionHook { error ->
+                try {
+                    fileLogWriter.writeCrashLogSync("CrashHandler", "Unhandled Kotlin exception", error)
+                } finally {
+                    terminateWithUnhandledException(error)
+                }
+            }
+            Logger.i { "Harmony application initialized" }
             initCoroutine()
             startKoin { modules(moduleList()) }
             applicationInitialized = true
@@ -51,6 +62,12 @@ fun dispatchHarmony(env: napi_env, value: napi_value) {
     } catch (_: Throwable) {
         napi_throw_error(env, "INVALID_REQUEST", "应用请求无效")
     }
+}
+
+@OptIn(ExperimentalNativeApi::class)
+@CName("HarmonyFlushLogs")
+fun flushHarmonyLogs() {
+    if (applicationInitialized) fileLogWriter.flushNonBlocking()
 }
 
 @OptIn(ExperimentalNativeApi::class)

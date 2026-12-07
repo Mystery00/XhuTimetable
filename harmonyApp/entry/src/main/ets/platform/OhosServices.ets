@@ -8,6 +8,7 @@ import { connection, http, webSocket } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { compressDiagnostics } from './DiagnosticFiles';
 import { encryptLoginPassword as encryptPassword } from './LoginEncryption';
 import { saveSnapshotAndRefreshAll } from '../widget/WidgetStore';
 
@@ -445,6 +446,10 @@ export class OhosServices {
       content: text
     };
     return this.showSharePanel(new systemShare.SharedData(record));
+  }
+
+  async packDiagnostics(id: string): Promise<string> {
+    return compressDiagnostics(this.context.cacheDir, id);
   }
 
   async shareFiles(pathsJson: string): Promise<string> {

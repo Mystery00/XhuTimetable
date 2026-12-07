@@ -121,7 +121,7 @@ object NativeSettings : KoinComponent {
                     setting("filing", "ICP 备案号", "", "navigate", "蜀ICP备19031621号-2A", "关于与支持", icon = "ic_admin_status", route = "https://beian.miit.gov.cn"),
                     setting("licenses", "开源依赖项说明", "", "navigate", "", "关于与支持", icon = "ic_notice", route = "about"),
                     setting("pushId", "推送注册 ID", "", "action", "暂无", "关于与支持", icon = "ic_action_notify_course", enabled = false),
-                    setting("diagnostics", "上报诊断日志", "", "action", "当前平台尚未启用文件诊断日志", "关于与支持", icon = "ic_feedback", enabled = false),
+                    setting("diagnostics", "上报诊断日志", "", "action", "向开发者分享运行日志以辅助排查问题", "关于与支持", icon = "ic_feedback"),
                 ) + if (debugMode) listOf(
                     setting("debugMode", "启用开发者模式", "true", "toggle", "", "开发者选项"),
                     setting("revokePrivacy", "撤销隐私授权", "", "action", "", "开发者选项"),

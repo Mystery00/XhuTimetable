@@ -45,6 +45,11 @@ static napi_value Dispatch(napi_env env, napi_callback_info info) {
     return Undefined(env);
 }
 
+static napi_value FlushLogs(napi_env env, napi_callback_info info) {
+    HarmonyFlushLogs();
+    return Undefined(env);
+}
+
 static napi_value DisposeCore(napi_env env, napi_callback_info info) {
     HarmonyDispose();
     return Undefined(env);
@@ -67,6 +72,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor properties[] = {
         {"initializeCore", nullptr, InitializeCore, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"dispatch", nullptr, Dispatch, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"flushLogs", nullptr, FlushLogs, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"disposeCore", nullptr, DisposeCore, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"updateNetworkState", nullptr, SetNetworkState, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
