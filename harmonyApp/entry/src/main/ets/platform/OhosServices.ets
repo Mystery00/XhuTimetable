@@ -1,3 +1,5 @@
+import { CropEditor, cropPickedFile } from './CropImage';
+import { CropKind } from './CropGeometry';
 import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { url, util } from '@kit.ArkTS';
 import { uiMaterial } from '@kit.ArkUI';
@@ -84,6 +86,8 @@ class FeedbackConnection {
 }
 
 export class OhosServices {
+  private editor?: CropEditor;
+  private picking = false;
   private context: common.UIAbilityContext;
   private activeHttpRequests: Map<string, ActiveHttpRequest> = new Map();
   private networkConnection: connection.NetConnection | undefined = undefined;
@@ -97,8 +101,9 @@ export class OhosServices {
   private feedbackMessage: string = '反馈连接已关闭';
   private feedbackEvents: string[] = [];
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.UIAbilityContext, editor?: CropEditor) {
     this.context = context;
+    this.editor = editor;
   }
 
   setMessageHandler(handler: ((message: string) => void) | undefined): void {
@@ -144,42 +149,19 @@ export class OhosServices {
     if (this.disposed) {
       throw new Error('系统服务已释放');
     }
-    const options = new photoAccessHelper.PhotoSelectOptions();
-    options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
-    options.maxSelectNumber = 1;
-    const result = await new photoAccessHelper.PhotoViewPicker().select(options);
-    if (result.photoUris.length === 0) {
-      return '';
-    }
-    if (this.disposed) {
-      throw new Error('系统服务已释放');
-    }
-    const source = await fileIo.open(result.photoUris[0], fileIo.OpenMode.READ_ONLY);
+    if (this.picking || !this.editor) throw new Error('裁剪页面当前不可用');
+    if (payload !== CropKind.Avatar && payload !== CropKind.Background) throw new Error('裁剪类型无效');
+    this.picking = true;
     try {
-      const stat = await fileIo.stat(source.fd);
-      if (!stat.isFile() || stat.size <= 0) {
-        throw new Error('请选择可读取的图片');
-      }
-      if (stat.size > 20 * 1024 * 1024) {
-        throw new Error('图片大小不能超过 20 MB');
-      }
-      const suffix = result.photoUris[0].split('?')[0].split('.').pop()?.toLowerCase() ?? '';
-      const extension = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif', 'bmp'].includes(suffix) ? suffix : 'img';
-      const destination = this.context.filesDir + '/image-' + util.generateRandomUUID(true) + '.' + extension;
-      try {
-        await fileIo.copyFile(source.fd, destination);
-        if ((await fileIo.stat(destination)).size > 20 * 1024 * 1024 || this.disposed) {
-          throw new Error('图片导入已取消，请重新选择');
-        }
-        return destination;
-      } catch {
-        if (await fileIo.access(destination)) {
-          await fileIo.unlink(destination);
-        }
-        throw new Error('图片导入失败，请重新选择');
-      }
+      const options = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = 1;
+      const result = await new photoAccessHelper.PhotoViewPicker().select(options);
+      if (this.disposed || result.photoUris.length === 0) return '';
+      return await cropPickedFile(result.photoUris[0], payload as CropKind, this.context.filesDir,
+        this.editor, () => !this.disposed);
     } finally {
-      await fileIo.close(source);
+      this.picking = false;
     }
   }
 

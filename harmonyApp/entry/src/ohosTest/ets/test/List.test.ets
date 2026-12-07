@@ -1,3 +1,4 @@
+import imageCropTest from './ImageCrop.test';
 import dynamicSplashTest from './DynamicSplash.test';
 import diagnosticExportTest from './DiagnosticExport.test';
 import loginEncryptionTest from './LoginEncryption.test';
@@ -16,4 +17,5 @@ export default function testsuite(): void {
   calendarExportTest();
   diagnosticExportTest();
   dynamicSplashTest();
+  imageCropTest();
 }

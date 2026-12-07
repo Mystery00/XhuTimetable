@@ -1,6 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import nativeApi from 'libentry.so';
 import { OhosServices } from './OhosServices';
+import { CropEditor } from './CropImage';
+
+interface AvatarMode { mode?: string; }
 
 interface NativeRequest {
   id: string;
@@ -39,10 +42,11 @@ export class NativeRequests {
     }
     const id = Date.now().toString(36) + '-' + (++NativeRequests.nextId).toString(36);
     return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const interactive = action === 'pickBackground' || (action === 'avatar' && (payload as AvatarMode).mode === 'pick');
+      const timer = interactive ? -1 : setTimeout(() => {
         const pending = this.take(id);
         pending?.reject(new Error('请求超时，请检查网络后重试'));
-      }, action === 'pickBackground' || action === 'avatar' || action === 'reportLog' ? 180000 : 30000);
+      }, action === 'avatar' || action === 'reportLog' ? 180000 : 30000);
       this.pending.set(id, { resolve: resolve, reject: reject, timer: timer });
       try {
         const request: NativeRequest = { id: id, action: action, payload: payload };
@@ -100,7 +104,7 @@ export class NativeRequests {
     this.onStateChanged = undefined;
     this.listeners.clear();
     this.pending.forEach((pending: PendingRequest) => {
-      clearTimeout(pending.timer);
+      if (pending.timer >= 0) clearTimeout(pending.timer);
       pending.reject(new Error('业务连接已关闭'));
     });
     this.pending.clear();
@@ -110,7 +114,7 @@ export class NativeRequests {
     const pending = this.pending.get(id);
     if (pending !== undefined) {
       this.pending.delete(id);
-      clearTimeout(pending.timer);
+      if (pending.timer >= 0) clearTimeout(pending.timer);
     }
     return pending;
   }
@@ -124,9 +128,9 @@ export class NativeClient {
   private disposed: boolean = false;
   onStateChanged: (() => void) | undefined = undefined;
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.UIAbilityContext, editor?: CropEditor) {
     this.context = context;
-    this.services = new OhosServices(context);
+    this.services = new OhosServices(context, editor);
     this.requests = new NativeRequests((request: string) => {
       if (!nativeApi) {
         throw new Error('原生业务模块未加载');

@@ -15,6 +15,9 @@ import { HomeIcon } from '../components/HomeWidgets';
 import { FeaturePage } from '../components/FeaturePage';
 import { dialogWidth } from '../components/DialogLayout';
 import { FeatureUrlRequest, FeatureShareRequest } from '../components/FeatureContracts';
+import { CropPreview } from '../platform/CropImage';
+import { CropBox } from '../platform/CropGeometry';
+import { ImageCropOverlay } from '../components/ImageCropOverlay';
 
 interface PrivacyDecisionRequest {
   accepted: boolean;
@@ -73,6 +76,8 @@ function hexColor(resource: Resource): string {
 @Component
 struct Index {
   private client: NativeClient | undefined = undefined;
+  @State private crop: CropPreview | undefined = undefined;
+  private cropDone?: (box?: CropBox) => void;
   private hostWindow: window.Window | undefined = undefined;
   @State private app: ApplicationState = initialBootstrap();
   @State private home: HomeState = emptyHomeState();
@@ -198,7 +203,23 @@ struct Index {
     this.start();
   }
 
+  private showCrop(preview: CropPreview): Promise<CropBox | undefined> {
+    if (this.disposed || this.cropDone) return Promise.resolve(undefined);
+    return new Promise<CropBox | undefined>((resolve) => {
+      this.cropDone = resolve;
+      this.crop = preview;
+    });
+  }
+
+  private finishCrop(box?: CropBox): void {
+    const done = this.cropDone;
+    this.cropDone = undefined;
+    this.crop = undefined;
+    done?.(box);
+  }
+
   aboutToDisappear(): void {
+    this.finishCrop();
     this.disposed = true;
     this.generation++;
     if (this.reloadTimer >= 0) clearTimeout(this.reloadTimer);
@@ -230,6 +251,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.crop) { this.finishCrop(); return true; }
     if (this.splash !== undefined) { this.finishSplash(); return true; }
     if (this.ready && !this.app.privacy) return true;
     if (this.hideKeyboard()) return true;
@@ -291,7 +313,7 @@ struct Index {
     this.reloadAgain = false;
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const client = new NativeClient(context);
+      const client = new NativeClient(context, (preview: CropPreview) => this.showCrop(preview));
       this.client = client;
       client.onStateChanged = () => { this.scheduleReload(); };
       client.start();
@@ -855,6 +877,7 @@ struct Index {
         }
       }.width('100%').height('100%')
     }.width('100%').height('100%').backgroundColor($r('app.color.background'))
+      .accessibilityLevel(this.crop ? 'no-hide-descendants' : 'auto')
   }
 
   build() {
@@ -868,6 +891,10 @@ struct Index {
           } })
       } else {
         this.appContent()
+      }
+      if (this.crop !== undefined) {
+        ImageCropOverlay({ model: this.crop, topInset: this.systemTop, bottomInset: this.systemBottom,
+          onDone: (box?: CropBox) => this.finishCrop(box) })
       }
     }.width('100%').height('100%')
   }

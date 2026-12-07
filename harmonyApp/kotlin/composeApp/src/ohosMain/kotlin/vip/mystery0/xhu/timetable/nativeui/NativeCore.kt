@@ -110,7 +110,11 @@ object NativeCore : KoinComponent {
         val currentGeneration = generation
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val response = try {
-                val timeout = if (request.action in setOf("avatar", "pickBackground", "reportLog")) 180_000L else 25_000L
+                val timeout = when {
+                    request.action == "pickBackground" || (request.action == "avatar" && request.payload.text("mode") == "pick") -> Long.MAX_VALUE
+                    request.action in setOf("avatar", "reportLog") -> 180_000L
+                    else -> 25_000L
+                }
                 val data = withTimeout(timeout) { execute(request.action, request.payload) }
                 buildJsonObject { put("id", request.id); put("data", data); put("error", "") }
             } catch (_: TimeoutCancellationException) {
@@ -265,7 +269,7 @@ object NativeCore : KoinComponent {
             "account" -> account(params)
             "avatar" -> avatar(params)
             "pickBackground" -> {
-                val path = ArkTsBridge.call("pickImage", "")
+                val path = ArkTsBridge.call("pickImage", "background")
                 if (path.isNotBlank()) {
                     setConfigStore { backgroundImage = PlatformFile(path) }
                     changed()
@@ -410,7 +414,7 @@ object NativeCore : KoinComponent {
                 ProfileImages.BUILTIN_PREFIX + key
             }
             "pick" -> {
-                val path = ArkTsBridge.call("pickImage", "")
+                val path = ArkTsBridge.call("pickImage", "avatar")
                 if (path.isBlank()) return JsonNull
                 ProfileImages.FILE_PREFIX + path
             }
