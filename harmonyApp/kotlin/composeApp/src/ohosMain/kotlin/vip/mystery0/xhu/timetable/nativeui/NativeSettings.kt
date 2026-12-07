@@ -83,7 +83,7 @@ object NativeSettings : KoinComponent {
                         setting("showCustomCourseOnWeek", "自定义课程", showCustomCourseOnWeek.toString(), "switchNavigation", if (showCustomCourseOnWeek) "已开启在课表中展示 · 点击管理" else "已隐藏 · 点击管理", "个性化与数据管理", icon = "ic_action_custom_course", route = "customCourses"),
                         setting("showCustomThing", "自定义事项", showCustomThing.toString(), "switchNavigation", if (showCustomThing) "已开启在今日页展示 · 点击管理" else "已隐藏 · 点击管理", "个性化与数据管理", icon = "ic_action_custom_thing", route = "customThings"),
                         setting("schoolCalendar", "查看校历", "", "navigate", "", "实用工具", icon = "ic_action_school_calendar", route = "schoolCalendar"),
-                        setting("exportCalendar", "导出到系统日历", "", "action", "鸿蒙系统日历导出尚未接入", "实用工具", icon = "ic_action_export_calendar", enabled = false),
+                        setting("exportCalendar", "导出到系统日历", "", "navigate", "导出本学期课程并管理已导出的日历", "实用工具", icon = "ic_action_export_calendar", route = "exportCalendar"),
                         setting("showHoliday", "显示节假日信息", showHoliday.toString(), "toggle", "在今日课程顶部提示法定节假日与调休安排", "实用工具", icon = "ic_action_holiday"),
                     )
                 }

@@ -3,6 +3,7 @@ import ohosServicesTest from './OhosServices.test';
 import weekCardTest from './WeekCard.test';
 import widgetCardStateTest from './WidgetCardState.test';
 import scoreListStateTest from './ScoreListState.test';
+import calendarExportTest from './CalendarExport.test';
 
 export default function testsuite(): void {
   loginEncryptionTest();
@@ -10,4 +11,5 @@ export default function testsuite(): void {
   weekCardTest();
   widgetCardStateTest();
   scoreListStateTest();
+  calendarExportTest();
 }

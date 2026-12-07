@@ -1,5 +1,7 @@
 {
   "string": [
+    { "name": "calendar_read_reason", "value": "查看西瓜课表已导出的日历及日程数量" },
+    { "name": "calendar_write_reason", "value": "将课程和事项写入系统日历，管理西瓜课表导出的日历" },
     {
       "name": "entry_form_ability_label",
       "value": "西瓜课表服务卡片"

@@ -197,6 +197,8 @@ object NativeCore : KoinComponent {
                 home().changeCurrentWeek(week)
                 JsonNull
             }
+            "calendarExportOptions" -> NativeCalendarExport.options()
+            "calendarExportEvents" -> NativeCalendarExport.events(params)
             "options" -> NativeQueries.options(params)
             "query" -> NativeQueries.query(params)
             "autoScoreStatus" -> nativeJson.encodeToJsonElement(JobRepo.fetchAutoScoreJobStatus())

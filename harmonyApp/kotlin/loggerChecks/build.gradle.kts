@@ -8,7 +8,7 @@ kotlin {
     sourceSets.named("main") {
         kotlin.srcDir(rootProject.file("composeApp/src/commonMain/kotlin"))
         kotlin.srcDir(rootProject.file("../../composeApp/src/commonMain/kotlin"))
-        kotlin.include("**/NativeProtocol.kt", "**/NativeScoreRows.kt", "**/model/response/ScoreResponse.kt")
+        kotlin.include("**/NativeProtocol.kt", "**/NativeScoreRows.kt", "**/NativeCalendarEvent.kt", "**/model/response/ScoreResponse.kt")
     }
 }
 

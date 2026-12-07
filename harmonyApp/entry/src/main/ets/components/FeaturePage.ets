@@ -1,6 +1,7 @@
 import { NativeClient } from '../platform/NativeClient';
 import { FeatureAbout } from './FeatureAbout';
 import { FeatureAccounts } from './FeatureAccounts';
+import { ExportCalendarPage } from './ExportCalendarPage';
 import { CourseColorContent } from './CourseColorContent';
 import { FeatureEditorRequest } from './FeatureContracts';
 import { FeatureEditor } from './FeatureEditor';
@@ -79,6 +80,9 @@ export struct FeaturePage {
       } else if (this.route === 'settings' || this.route === 'classSettings') {
         FeatureSettings({ client: this.client, navigationInset: this.navigationInset, route: this.route, onNavigate: (route: string) => this.onNavigate(route),
           onBack: () => this.onBack(), onChanged: () => this.onChanged() })
+      } else if (this.route === 'exportCalendar') {
+        ExportCalendarPage({ client: this.client, navigationInset: this.navigationInset, onBack: () => this.onBack(),
+          registerBackHandler: (handler: (() => boolean) | undefined) => { this.childBackHandler = handler; } })
       } else if (this.route === 'courseColors') {
         CourseColorContent({ client: this.client, navigationInset: this.navigationInset, onBack: () => this.onBack(),
           registerBackHandler: (handler: (() => boolean) | undefined) => { this.childBackHandler = handler; } })
