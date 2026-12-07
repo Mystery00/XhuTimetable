@@ -7,7 +7,8 @@ kotlin {
     compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }
     sourceSets.named("main") {
         kotlin.srcDir(rootProject.file("composeApp/src/commonMain/kotlin"))
-        kotlin.include("**/NativeProtocol.kt")
+        kotlin.srcDir(rootProject.file("../../composeApp/src/commonMain/kotlin"))
+        kotlin.include("**/NativeProtocol.kt", "**/NativeScoreRows.kt", "**/model/response/ScoreResponse.kt")
     }
 }
 

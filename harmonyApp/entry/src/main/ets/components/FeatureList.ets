@@ -1,3 +1,4 @@
+import { ScoreListState } from '../model/ScoreListState';
 import { AcademicOptions, DetailField, DisplayItem, ListResult, SelectOption, UserSummary, ItemAction } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
 import { FeatureEditorRequest, FeatureKindRequest, FeatureQueryRequest, FeatureSaveRequest,
@@ -60,8 +61,7 @@ export struct FeatureList {
   @State private searched: boolean = false;
   @State private actionBusy: boolean = false;
   @State private filterSheet: boolean = false;
-  @State private expandScores: boolean = true;
-  @State private scoreSortMode: string = 'DEFAULT';
+  @State private scoreState: ScoreListState = new ScoreListState();
   @State private customFabVisible: boolean = true;
   private listScroller: Scroller = new Scroller();
   private terms: SelectOption[] = [{ value: '1', label: '第1学期' }, { value: '2', label: '第2学期' }];
@@ -99,39 +99,12 @@ export struct FeatureList {
     this.calendarIndex = 0;
     this.calendarAttempt++;
     this.calendarImageState = CalendarImageState.Loading;
-    this.expandScores = true;
-    this.scoreSortMode = 'DEFAULT';
+    this.scoreState = new ScoreListState();
     this.customFabVisible = true;
     this.lastQuery = undefined;
     this.failedQuery = undefined;
     this.refreshQueued = false;
     this.initialize();
-  }
-
-  private toggleScoreSortMode(): void {
-    if (this.scoreSortMode === 'DEFAULT') this.scoreSortMode = 'SCORE_DESC';
-    else if (this.scoreSortMode === 'SCORE_DESC') this.scoreSortMode = 'SCORE_ASC';
-    else this.scoreSortMode = 'DEFAULT';
-  }
-
-  private displayedItems(): DisplayItem[] {
-    if (this.route !== 'scores' || this.scoreSortMode === 'DEFAULT') {
-      return this.items;
-    }
-    const descending = this.scoreSortMode === 'SCORE_DESC';
-    const indexed: [DisplayItem, number][] = this.items.map((item: DisplayItem, idx: number): [DisplayItem, number] => [item, idx]);
-    indexed.sort((a: [DisplayItem, number], b: [DisplayItem, number]): number => {
-      const scoreA = Number(a[0].value);
-      const scoreB = Number(b[0].value);
-      const validA = Number.isFinite(scoreA);
-      const validB = Number.isFinite(scoreB);
-      if (validA && validB && scoreA !== scoreB) {
-        return descending ? scoreB - scoreA : scoreA - scoreB;
-      }
-      if (validA !== validB) return validA ? -1 : 1;
-      return a[1] - b[1];
-    });
-    return indexed.map((entry: [DisplayItem, number]): DisplayItem => entry[0]);
   }
 
   private refreshAfterEdit(): void { if (this.active) this.load(true); }
@@ -194,6 +167,7 @@ export struct FeatureList {
     try {
       const result = JSON.parse(await this.client!.request('query', request)) as ListResult;
       if (!this.active || current !== this.epoch) return;
+      if (reset && this.route === 'scores') this.scoreState = this.scoreState.newBatch();
       this.items = reset ? result.items : this.items.concat(result.items);
       if (reset) { this.metrics = result.metrics || []; this.lastQuery = request; }
       if (reset || result.summary.length > 0) this.summary = result.summary;
@@ -725,10 +699,10 @@ export struct FeatureList {
         if (this.route === 'scores' && this.items.length > 0) {
           ListItem() {
             ScoreListHeader({
-              expanded: this.expandScores,
-              sortMode: this.scoreSortMode,
-              onToggle: () => { this.expandScores = !this.expandScores; },
-              onToggleSort: () => { this.toggleScoreSortMode(); }
+              expanded: this.scoreState.expandAll,
+              sortMode: this.scoreState.sortMode,
+              onToggle: () => { this.scoreState = this.scoreState.toggleAll(); },
+              onToggleSort: () => { this.scoreState = this.scoreState.nextSort(); }
             })
           }
         }
@@ -740,11 +714,20 @@ export struct FeatureList {
               }, (child: DisplayItem) => child.id)
             }
           }, (item: DisplayItem) => item.id)
-        } else {
-          ForEach(this.displayedItems(), (item: DisplayItem) => {
+        } else if (this.route === 'scores') {
+          ForEach(this.scoreState.sortedIndexes(this.items), (index: number) => {
             ListItem() {
-              if (this.route === 'scores') { ScoreCard({ item: this.currentItem(item.id), expandAll: this.expandScores }) }
-              else if (this.route === 'exams') { ExamCard({ item: this.currentItem(item.id), onCopy: (text: string) => this.copy(text) }) }
+              ScoreCard({
+                item: this.items[index],
+                expanded: this.scoreState.isExpanded(this.items[index].id),
+                onToggle: () => { this.scoreState = this.scoreState.toggleRow(this.items[index].id); }
+              })
+            }.padding({ left: 16, right: 16 })
+          }, (index: number) => this.items[index].id)
+        } else {
+          ForEach(this.items, (item: DisplayItem) => {
+            ListItem() {
+              if (this.route === 'exams') { ExamCard({ item: this.currentItem(item.id), onCopy: (text: string) => this.copy(text) }) }
               else if (this.customPage()) { CustomEntryCard({ item: this.currentItem(item.id), course: this.route === 'customCourses', onEdit: () => this.edit(this.currentItem(item.id)) }) }
               else if (this.route === 'timetable') { SchoolCourseCard({ item: this.currentItem(item.id), busy: this.actionBusy || this.loading, onImport: () => this.importCourse(this.currentItem(item.id)) }) }
               else if (this.route === 'rooms') { ClassroomCard({ item: this.currentItem(item.id) }) }

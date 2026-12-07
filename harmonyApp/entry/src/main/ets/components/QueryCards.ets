@@ -86,11 +86,8 @@ export struct ScoreTag {
 @Component
 export struct ScoreCard {
   @Prop item: DisplayItem = emptyDisplayItem();
-  @Prop @Watch('resetExpanded') expandAll: boolean = true;
-  @State private expanded: boolean = true;
-
-  aboutToAppear(): void { this.expanded = this.expandAll; }
-  private resetExpanded(): void { this.expanded = this.expandAll; }
+  @Prop expanded: boolean = true;
+  onToggle: () => void = () => {};
 
   build() {
     Column() {
@@ -118,7 +115,7 @@ export struct ScoreCard {
       }
     }.padding(16).width('100%').borderRadius(18).backgroundColor($r('app.color.card'))
       .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.4) }).margin({ top: 5, bottom: 5 })
-      .onClick(() => this.getUIContext().animateTo({ duration: 240, curve: Curve.FastOutSlowIn }, () => { this.expanded = !this.expanded; }))
+      .onClick(() => this.getUIContext().animateTo({ duration: 240, curve: Curve.FastOutSlowIn }, () => this.onToggle()))
   }
 }
 

@@ -126,23 +126,7 @@ object NativeQueries {
                     page == 1 -> "绩点暂未获取，可下拉重试"
                     else -> ""
                 }
-                listResult("成绩查询", allScores.map {
-                    displayItem(
-                        id = "${it.courseNo}:${it.teachingClassName}:${it.scoreType}", title = it.courseName,
-                        subtitle = "${it.courseType} · ${it.scoreType}", value = it.score.toString(),
-                        badge = it.scoreType, color = scoreColor(it.score), detail = it.scoreDescription,
-                        fields = listOf(
-                            detailField("credit", "学分", it.credit.toString()),
-                            detailField("gpa", "绩点", it.gpa.toString()),
-                            detailField("creditGpa", "学分绩点", it.creditGpa.toString()),
-                            detailField("courseNo", "课程编号", it.courseNo),
-                            detailField("teachingClassName", "教学班", it.teachingClassName),
-                            detailField("scoreDescription", "成绩说明", it.scoreDescription),
-                            detailField("courseType", "课程性质", it.courseType),
-                            detailField("scoreType", "成绩性质", it.scoreType),
-                        ),
-                    )
-                }, page, false, summary, metrics)
+                listResult("成绩查询", scoreRows(allScores), page, false, summary, metrics)
             }
             "exams" -> {
                 val result = ExamRepo.getExamPage(user, year, term, index, PAGE_SIZE)
@@ -416,13 +400,6 @@ internal suspend fun selectedUser(params: JsonObject): User {
     val id = params.text("user")
     return if (id.isBlank()) UserStore.getMainUser() ?: error("请先登录")
     else UserStore.getUserByStudentId(id) ?: error("所选账号已退出，请重新选择")
-}
-
-private fun scoreColor(score: Double): String = when {
-    score < 60 -> "#C94444"
-    score >= 90 -> "#27834C"
-    score >= 75 -> "#267D78"
-    else -> "#B06B20"
 }
 
 internal fun courseItem(course: CustomCourseResponse): JsonObject = displayItem(
