@@ -8,6 +8,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
 import kotlinx.datetime.format.char
@@ -44,6 +45,17 @@ suspend fun setConfigStore(block: suspend ConfigStore.() -> Unit) =
     withContext(Dispatchers.IO) { block(instance) }
 
 class ConfigStore internal constructor() {
+    internal companion object {
+        // 默认开学时间；默认学年/学期统一由此推导，避免只更新开学时间导致默认值滞后
+        val DEFAULT_TERM_START_DATE = LocalDate(2026, 9, 7)
+
+        fun defaultAcademicYear(termStartDate: LocalDate = DEFAULT_TERM_START_DATE): Int =
+            if (termStartDate.month < Month.JUNE) termStartDate.year - 1 else termStartDate.year
+
+        fun defaultTerm(termStartDate: LocalDate = DEFAULT_TERM_START_DATE): Int =
+            if (termStartDate.month < Month.JUNE) 2 else 1
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     // 用户信息存储密钥
@@ -65,7 +77,7 @@ class ConfigStore internal constructor() {
             return runCatching { LocalDate.parse(value, Formatter.DATE) }.getOrNull()
         }
     val serverTermStartDate: LocalDate
-        get() = storedServerTermStartDate ?: LocalDate(2026, 9, 7)
+        get() = storedServerTermStartDate ?: DEFAULT_TERM_START_DATE
     var customTermStartDate: Customisable<LocalDate>
         set(value) {
             if (!value.custom && value.data == LocalDate.MIN) {
@@ -90,7 +102,7 @@ class ConfigStore internal constructor() {
                 return Customisable(LocalDate.parse(value, Formatter.DATE).atStartWeek(), false)
             }
             // 默认值
-            return Customisable(LocalDate(2026, 9, 7), false)
+            return Customisable(DEFAULT_TERM_START_DATE, false)
         }
 
     //当前学年
@@ -119,7 +131,7 @@ class ConfigStore internal constructor() {
                 return Customisable(value, false)
             }
             // 默认值
-            return Customisable(2025, false)
+            return Customisable(defaultAcademicYear(), false)
         }
 
     //当前学期
@@ -148,7 +160,7 @@ class ConfigStore internal constructor() {
                 return Customisable(value, false)
             }
             // 默认值
-            return Customisable(1, false)
+            return Customisable(defaultTerm(), false)
         }
 
     //在周课表中显示自定义课程
