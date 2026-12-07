@@ -35,6 +35,7 @@ import vip.mystery0.xhu.timetable.ui.navigation.RouteMain
 import vip.mystery0.xhu.timetable.ui.navigation.RouteSplashImage
 import vip.mystery0.xhu.timetable.ui.navigation.replaceTo
 import vip.mystery0.xhu.timetable.viewmodel.SplashImageViewModel
+import vip.mystery0.xhu.timetable.viewmodel.shouldNavigateToMainFromSplash
 
 @Composable
 fun SplashImageScreen(
@@ -42,8 +43,24 @@ fun SplashImageScreen(
     splashId: Long,
     toMain: (() -> Unit)? = null,
 ) {
+    val navController = if (toMain == null) LocalNavController.current else null
+    val navigateToMain = remember(toMain, navController) {
+        var navigated = false
+        {
+            if (!navigated) {
+                navigated = true
+                if (toMain != null) {
+                    toMain()
+                } else {
+                    navController?.replaceTo<RouteSplashImage>(RouteMain)
+                }
+            }
+        }
+    }
     if (splashFilePath.isNullOrBlank() || splashId == -1L) {
-        ToMain(toMain)
+        LaunchedEffect(Unit) {
+            navigateToMain()
+        }
         return
     }
     val viewModel = koinViewModel<SplashImageViewModel>()
@@ -55,8 +72,14 @@ fun SplashImageScreen(
 
     val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(splashFilePath, splashId) {
         viewModel.startInit(splashFilePath, splashId)
+    }
+
+    LaunchedEffect(timer) {
+        if (shouldNavigateToMainFromSplash(timer)) {
+            navigateToMain()
+        }
     }
 
     Box(
@@ -69,23 +92,26 @@ fun SplashImageScreen(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                    showSplashLocationUrl?.let {
-                        uriHandler.openUri(it)
+                    val targetUrl = showSplashLocationUrl
+                    if (!targetUrl.isNullOrBlank()) {
+                        runCatching { uriHandler.openUri(targetUrl) }
                     }
                 }
             )
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalPlatformContext.current)
-                .data(showSplashFile)
-                .crossfade(true)
-                .diskCachePolicy(CachePolicy.DISABLED)
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize(),
-        )
+        if (showSplashFile != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalPlatformContext.current)
+                    .data(showSplashFile)
+                    .crossfade(true)
+                    .diskCachePolicy(CachePolicy.DISABLED)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -101,7 +127,7 @@ fun SplashImageScreen(
                 )) {
             Text(
                 modifier = Modifier.padding(12.dp),
-                text = "跳 过 $timer",
+                text = if (timer > 0) "跳 过 $timer" else "跳 过",
                 fontSize = 12.sp,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -130,20 +156,4 @@ fun SplashImageScreen(
             )
         }
     }
-    if (timer <= 0) {
-        ToMain(toMain)
-    }
-}
-
-@Composable
-private fun ToMain(
-    toMain: (() -> Unit)? = null,
-) {
-    if (toMain != null) {
-        toMain()
-        return
-    }
-    val navController = LocalNavController.current
-
-    navController.replaceTo<RouteSplashImage>(RouteMain)
 }
