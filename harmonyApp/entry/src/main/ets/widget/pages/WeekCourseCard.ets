@@ -25,7 +25,7 @@ const weekCourseStorage = new LocalStorage();
 @Entry(weekCourseStorage)
 @Component
 struct WeekCourseCard {
-  @LocalStorageProp('weekBadge') weekBadge: string = '未登录';
+  @LocalStorageProp('weekBadge') weekBadge: string = '待同步';
   @LocalStorageProp('monthLabel') monthLabel: string = '';
   @LocalStorageProp('headers') headers: WeekHeaderItem[] = [];
   @LocalStorageProp('columns') columns: WeekGridColumn[] = [];

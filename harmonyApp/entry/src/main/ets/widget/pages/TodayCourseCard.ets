@@ -13,7 +13,7 @@ const todayCourseStorage = new LocalStorage();
 @Entry(todayCourseStorage)
 @Component
 struct TodayCourseCard {
-  @LocalStorageProp('weekBadge') weekBadge: string = '未登录';
+  @LocalStorageProp('weekBadge') weekBadge: string = '待同步';
   @LocalStorageProp('dateLabel') dateLabel: string = '';
   @LocalStorageProp('emptyText') emptyText: string = '打开西瓜课表同步课程';
   @LocalStorageProp('items') items: TodayCardRow[] = [];

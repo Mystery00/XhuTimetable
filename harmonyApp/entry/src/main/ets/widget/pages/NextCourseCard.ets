@@ -3,7 +3,7 @@ const nextCourseStorage = new LocalStorage();
 @Entry(nextCourseStorage)
 @Component
 struct NextCourseCard {
-  @LocalStorageProp('weekBadge') weekBadge: string = '未登录';
+  @LocalStorageProp('weekBadge') weekBadge: string = '待同步';
   @LocalStorageProp('hasNext') hasNext: boolean = false;
   @LocalStorageProp('emptyText') emptyText: string = '打开西瓜课表\n同步课程';
   @LocalStorageProp('statusText') statusText: string = '';

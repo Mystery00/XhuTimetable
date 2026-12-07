@@ -90,16 +90,18 @@ function argbToHex(argb: number): string {
   return '#' + rgb.toString(16).padStart(6, '0').toUpperCase();
 }
 
+// 快照的日期键和有效期按北京时间生成。日历运算使用 UTC 分量，避免受设备时区影响。
+function snapshotCalendarDate(now: Date): Date {
+  return new Date(now.getTime() + 8 * 60 * 60 * 1000);
+}
+
 function formatIsoDate(date: Date): string {
-  const y = date.getFullYear().toString();
-  const m = (date.getMonth() + 1).toString().padStart(2, '0');
-  const d = date.getDate().toString().padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return date.toISOString().slice(0, 10);
 }
 
 function formatChineseDateLabel(date: Date): string {
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${weekdays[date.getDay()]}`;
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${weekdays[date.getUTCDay()]}`;
 }
 
 function formatWeekBadge(week: number): string {
@@ -109,10 +111,10 @@ function formatWeekBadge(week: number): string {
 }
 
 function startOfWeekMonday(date: Date): Date {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const day = result.getDay();
+  const result = new Date(date.getTime());
+  const day = result.getUTCDay();
   const diff = day === 0 ? -6 : 1 - day;
-  result.setDate(result.getDate() + diff);
+  result.setUTCDate(result.getUTCDate() + diff);
   return result;
 }
 
@@ -149,36 +151,40 @@ function writeRegisteredForms(pref: preferences.Preferences, forms: RegisteredFo
 
 function findDay(snapshot: WidgetSnapshot | undefined, dateKey: string): WidgetSnapshotDay | undefined {
   if (!snapshot || !Array.isArray(snapshot.days)) return undefined;
-  return snapshot.days.find((day: WidgetSnapshotDay) => day.date === dateKey);
+  return snapshot.days.find((day: WidgetSnapshotDay) => day && day.date === dateKey && Array.isArray(day.items));
 }
 
-function buildNextCourseData(snapshot: WidgetSnapshot | undefined, now: Date): Record<string, Object> {
+interface SnapshotNotice {
+  badge: string;
+  message: string;
+}
+
+function snapshotNotice(snapshot: WidgetSnapshot | undefined, nowMillis: number, covered: boolean): SnapshotNotice | undefined {
+  if (snapshot?.state === 'loggedOut') {
+    return { badge: '未登录', message: '打开西瓜课表登录账号' };
+  }
+  if (snapshot?.state !== 'ready') {
+    return { badge: '待同步', message: '打开西瓜课表同步课程' };
+  }
+  if ((snapshot.validUntilMillis > 0 && nowMillis >= snapshot.validUntilMillis) || !covered) {
+    return { badge: '已过期', message: '课表已过期\n点击打开应用同步' };
+  }
+  return undefined;
+}
+
+export function buildNextCourseData(snapshot: WidgetSnapshot | undefined, now: Date): Record<string, Object> {
   const nowMillis = now.getTime();
-  const todayKey = formatIsoDate(now);
-  const loggedOut = !snapshot || snapshot.state !== 'ready';
-  const day = findDay(snapshot, todayKey);
-  const weekBadge = loggedOut ? '未登录' : formatWeekBadge(day?.week ?? 0);
-  const courses = (day?.items ?? []).filter((item: WidgetSnapshotItem) => item.kind === 'course');
+  const day = findDay(snapshot, formatIsoDate(snapshotCalendarDate(now)));
+  const notice = snapshotNotice(snapshot, nowMillis, day !== undefined);
+  const weekBadge = notice?.badge ?? formatWeekBadge(day?.week ?? 0);
+  const courses = !notice && day ? day.items.filter((item: WidgetSnapshotItem) => item.kind === 'course') : [];
   const next = courses.find((item: WidgetSnapshotItem) => item.endMillis > nowMillis);
 
-  if (loggedOut) {
-    return {
-      'weekBadge': '未登录',
-      'hasNext': false,
-      'emptyText': '打开西瓜课表\n同步课程',
-      'statusText': '',
-      'courseName': '',
-      'location': '',
-      'timeText': '',
-      'accentColor': '#2E628C',
-      'ongoing': false,
-    };
-  }
   if (!next) {
     return {
       'weekBadge': weekBadge,
       'hasNext': false,
-      'emptyText': courses.length > 0 ? '今日课程已结束' : '今天没有课程\n享受自由时光',
+      'emptyText': notice?.message ?? (courses.length > 0 ? '今日课程已结束' : '今天没有课程\n享受自由时光'),
       'statusText': '',
       'courseName': '',
       'location': '',
@@ -201,23 +207,23 @@ function buildNextCourseData(snapshot: WidgetSnapshot | undefined, now: Date): R
   };
 }
 
-function buildTodayCourseData(
+export function buildTodayCourseData(
   snapshot: WidgetSnapshot | undefined,
   now: Date,
   dimension: number,
 ): Record<string, Object> {
   const nowMillis = now.getTime();
-  const todayKey = formatIsoDate(now);
-  const dateLabel = formatChineseDateLabel(now);
-  const loggedOut = !snapshot || snapshot.state !== 'ready';
+  const date = snapshotCalendarDate(now);
+  const todayKey = formatIsoDate(date);
+  const dateLabel = formatChineseDateLabel(date);
   const day = findDay(snapshot, todayKey);
-  const weekBadge = loggedOut ? '未登录' : formatWeekBadge(day?.week ?? 0);
+  const notice = snapshotNotice(snapshot, nowMillis, day !== undefined);
 
-  if (loggedOut) {
+  if (notice) {
     return {
-      'weekBadge': '未登录',
+      'weekBadge': notice.badge,
       'dateLabel': dateLabel,
-      'emptyText': '打开西瓜课表同步课程',
+      'emptyText': notice.message,
       'items': [] as CardCourseRow[],
       'isLarge': dimension >= 4,
     };
@@ -248,7 +254,7 @@ function buildTodayCourseData(
     : (hasCourseToday ? '今日课程已全部结束' : '今天没有课程，享受自由时光');
 
   return {
-    'weekBadge': weekBadge,
+    'weekBadge': formatWeekBadge(day?.week ?? 0),
     'dateLabel': dateLabel,
     'emptyText': emptyText,
     'items': rows,
@@ -321,50 +327,50 @@ export function buildWeekColumn(dayIndex: number, courses: WidgetSnapshotItem[])
   return { dayIndex: dayIndex, slots: slots };
 }
 
-function buildWeekCourseData(snapshot: WidgetSnapshot | undefined, now: Date): Record<string, Object> {
-  const todayKey = formatIsoDate(now);
-  const monday = startOfWeekMonday(now);
+export function buildWeekCourseData(snapshot: WidgetSnapshot | undefined, now: Date): Record<string, Object> {
+  const today = snapshotCalendarDate(now);
+  const todayKey = formatIsoDate(today);
+  const monday = startOfWeekMonday(today);
   const weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
-  const monthLabel = `${monday.getMonth() + 1}月`;
-  const loggedOut = !snapshot || snapshot.state !== 'ready';
+  const monthLabel = `${monday.getUTCMonth() + 1}月`;
 
   const headers: CardWeekDayHeader[] = [];
-  const columns: CardWeekColumn[] = [];
-  let currentWeek = 0;
-  let totalCourses = 0;
+  const days: WidgetSnapshotDay[] = [];
 
   for (let i = 0; i < 7; i++) {
-    const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const dayDate = new Date(monday.getTime());
+    dayDate.setUTCDate(monday.getUTCDate() + i);
     const key = formatIsoDate(dayDate);
     headers.push({
       weekLabel: weekLabels[i],
-      dateLabel: dayDate.getDate() === 1
-        ? `${dayDate.getMonth() + 1}月`
-        : dayDate.getDate().toString().padStart(2, '0'),
+      dateLabel: dayDate.getUTCDate() === 1
+        ? `${dayDate.getUTCMonth() + 1}月`
+        : dayDate.getUTCDate().toString().padStart(2, '0'),
       isToday: key === todayKey,
     });
     const snapDay = findDay(snapshot, key);
-    if (snapDay && snapDay.week > 0 && currentWeek === 0) {
-      currentWeek = snapDay.week;
-    }
-    const dayCourses = (snapDay?.items ?? [])
-      .filter((item: WidgetSnapshotItem) => item.kind === 'course' && item.startPeriod > 0)
-      .sort((a: WidgetSnapshotItem, b: WidgetSnapshotItem) => a.startPeriod - b.startPeriod);
-    totalCourses += dayCourses.length;
-    columns.push(buildWeekColumn(i, dayCourses));
+    if (snapDay) days.push(snapDay);
   }
 
-  const weekBadge = loggedOut ? '未登录' : formatWeekBadge(currentWeek);
-  const emptyText = loggedOut
-    ? '打开西瓜课表同步课程'
-    : (totalCourses === 0 ? '本周暂无课程安排' : '');
+  const notice = snapshotNotice(snapshot, now.getTime(), days.length === 7);
+  const columns: CardWeekColumn[] = [];
+  let totalCourses = 0;
+  if (!notice) {
+    days.forEach((day: WidgetSnapshotDay, index: number) => {
+      const dayCourses = day.items
+        .filter((item: WidgetSnapshotItem) => item.kind === 'course' && item.startPeriod > 0)
+        .sort((a: WidgetSnapshotItem, b: WidgetSnapshotItem) => a.startPeriod - b.startPeriod);
+      totalCourses += dayCourses.length;
+      columns.push(buildWeekColumn(index, dayCourses));
+    });
+  }
 
   return {
-    'weekBadge': weekBadge,
+    'weekBadge': notice?.badge ?? formatWeekBadge(days.find((day: WidgetSnapshotDay) => day.week > 0)?.week ?? 0),
     'monthLabel': monthLabel,
     'headers': headers,
     'columns': columns,
-    'emptyText': emptyText,
+    'emptyText': notice?.message ?? (totalCourses === 0 ? '本周暂无课程安排' : ''),
   };
 }
 
