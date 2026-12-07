@@ -7,6 +7,7 @@ import { NativeClient } from '../platform/NativeClient';
 import { HomeContent, emptyHomeState } from '../components/HomeContent';
 import { HomeWeekTitle } from '../components/HomeWeek';
 import { LoginContent } from '../components/LoginContent';
+import { DynamicSplash, LaunchSplash } from '../components/DynamicSplash';
 import { StartupContent } from '../components/StartupContent';
 import { ProfileContent } from '../components/ProfileContent';
 import { NativeEmpty, localImage, withOpacity } from '../components/AppComponents';
@@ -49,7 +50,11 @@ interface TermStartAlert {
   message: string;
 }
 
+interface StartupRequest { coldStart: boolean; }
+interface SplashFileRequest { name: string; }
+
 interface ApplicationState extends BootstrapState {
+  splash?: LaunchSplash;
   termAlert?: TermStartAlert;
 }
 
@@ -72,6 +77,9 @@ struct Index {
   @State private app: ApplicationState = initialBootstrap();
   @State private home: HomeState = emptyHomeState();
   @State private ready: boolean = false;
+  private coldStart: boolean = true;
+  private pendingSplash: LaunchSplash | undefined = undefined;
+  @State @Watch('updateSystemBars') private splash: LaunchSplash | undefined = undefined;
   @State private starting: boolean = true;
   @State private error: string = '';
   @State private selectedTab: string = 'today';
@@ -222,6 +230,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.splash !== undefined) { this.finishSplash(); return true; }
     if (this.ready && !this.app.privacy) return true;
     if (this.hideKeyboard()) return true;
     if (this.featureBackHandler?.() === true || this.homeBackHandler?.() === true) return true;
@@ -248,7 +257,7 @@ struct Index {
     if (hostWindow === undefined || this.disposed) return;
     this.getUIContext().runScopedTask(() => {
       const base = hexColor($r('app.color.background'));
-      const foreground = hexColor($r('app.color.text_primary'));
+      const foreground = this.splash ? '#FFFFFF' : hexColor($r('app.color.text_primary'));
       const key = base + foreground;
       if (key === this.appliedBarColor) return;
       this.appliedBarColor = key;
@@ -316,8 +325,20 @@ struct Index {
     this.reloading = true;
     const generation = this.generation;
     try {
-      const app = JSON.parse(await client.request('bootstrap')) as ApplicationState;
+      const request: StartupRequest = { coldStart: this.coldStart };
+      const app = JSON.parse(await client.request('bootstrap', request)) as ApplicationState;
       if (this.disposed || generation !== this.generation) return;
+      if (this.coldStart) {
+        this.coldStart = false;
+        this.pendingSplash = app.splash;
+      }
+      if (!app.loggedIn || !app.privacy) {
+        this.pendingSplash = undefined;
+        this.splash = undefined;
+      } else if (this.pendingSplash && !app.termAlert) {
+        this.splash = this.pendingSplash;
+        this.pendingSplash = undefined;
+      }
       this.applyNightMode(app.nightMode);
       this.app = app;
       if (app.privacy && app.loggedIn) {
@@ -344,7 +365,7 @@ struct Index {
         await client.request('clearHomeMessage', request);
         if (this.disposed || generation !== this.generation) return;
       }
-      if (app.privacy) this.showTermAlert(app.termAlert);
+      if (app.privacy && !this.splash) this.showTermAlert(app.termAlert);
     } catch (error) {
       if (!this.disposed && generation === this.generation) this.error = (error as Error).message;
     } finally {
@@ -390,6 +411,19 @@ struct Index {
       if (!this.disposed) this.error = (error as Error).message;
     } finally {
       this.termDialogOpen = false;
+    }
+  }
+
+  private finishSplash(): void {
+    this.splash = undefined;
+    if (this.app.privacy && this.ready) this.showTermAlert(this.app.termAlert);
+  }
+
+  private discardSplash(): void {
+    const path = this.splash?.path;
+    if (path && this.client) {
+      const request: SplashFileRequest = { name: path.substring(path.lastIndexOf('/') + 1) };
+      this.client.request('discardSplash', request).catch(() => {});
     }
   }
 
@@ -802,7 +836,8 @@ struct Index {
     }.width('100%').layoutWeight(1)
   }
 
-  build() {
+  @Builder
+  private appContent() {
     Stack() {
       if (this.hasMainBackground()) {
         Image(localImage(this.home.background)).width('100%').height('100%').objectFit(ImageFit.Cover)
@@ -820,5 +855,20 @@ struct Index {
         }
       }.width('100%').height('100%')
     }.width('100%').height('100%').backgroundColor($r('app.color.background'))
+  }
+
+  build() {
+    Stack() {
+      if (this.splash !== undefined) {
+        DynamicSplash({ splash: this.splash, bottomInset: this.systemBottom, onDone: () => this.finishSplash(),
+          onInvalid: () => this.discardSplash(), onHideWeek: async () => { await this.client!.request('hideSplash'); },
+          onOpenLink: () => {
+            const request: FeatureUrlRequest = { url: this.splash?.link ?? '' };
+            this.client?.request('openUrl', request).catch(() => {});
+          } })
+      } else {
+        this.appContent()
+      }
+    }.width('100%').height('100%')
   }
 }

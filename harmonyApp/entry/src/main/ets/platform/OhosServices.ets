@@ -8,6 +8,7 @@ import { connection, http, webSocket } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { downloadSplashImage } from './SplashDownload';
 import { compressDiagnostics } from './DiagnosticFiles';
 import { encryptLoginPassword as encryptPassword } from './LoginEncryption';
 import { saveSnapshotAndRefreshAll } from '../widget/WidgetStore';
@@ -446,6 +447,11 @@ export class OhosServices {
       content: text
     };
     return this.showSharePanel(new systemShare.SharedData(record));
+  }
+
+  async downloadSplash(payload: string): Promise<string> {
+    if (this.disposed) throw new Error('系统服务已释放');
+    return downloadSplashImage(this.context.filesDir, payload, () => !this.disposed);
   }
 
   async packDiagnostics(id: string): Promise<string> {

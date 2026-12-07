@@ -1,3 +1,4 @@
+import dynamicSplashTest from './DynamicSplash.test';
 import diagnosticExportTest from './DiagnosticExport.test';
 import loginEncryptionTest from './LoginEncryption.test';
 import ohosServicesTest from './OhosServices.test';
@@ -14,4 +15,5 @@ export default function testsuite(): void {
   scoreListStateTest();
   calendarExportTest();
   diagnosticExportTest();
+  dynamicSplashTest();
 }

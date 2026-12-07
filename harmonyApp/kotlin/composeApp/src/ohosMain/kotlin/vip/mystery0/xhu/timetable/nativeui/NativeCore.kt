@@ -36,6 +36,10 @@ import vip.mystery0.xhu.timetable.repository.UserRepo
 import vip.mystery0.xhu.timetable.ui.theme.ProfileImages
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.md5
+import vip.mystery0.xhu.timetable.viewmodel.cachedLaunchSplash
+import vip.mystery0.xhu.timetable.viewmodel.discardBrokenSplash
+import vip.mystery0.xhu.timetable.viewmodel.doCheckDownloadSplash
+import vip.mystery0.xhu.timetable.viewmodel.hideLaunchSplash
 import vip.mystery0.xhu.timetable.viewmodel.LoginViewModel
 import vip.mystery0.xhu.timetable.viewmodel.MainViewModel
 import vip.mystery0.xhu.timetable.viewmodel.PagerProfileViewModel
@@ -137,7 +141,7 @@ object NativeCore : KoinComponent {
 
     private suspend fun execute(action: String, params: JsonObject): JsonElement {
         when (action) {
-            "bootstrap" -> return bootstrap()
+            "bootstrap" -> return bootstrap(params.flag("coldStart"))
             "privacy" -> {
                 require(params.flag("accepted")) { "请先阅读并同意隐私政策" }
                 setCacheStore { allowPrivacy = true }
@@ -154,6 +158,8 @@ object NativeCore : KoinComponent {
         when (action) {
             "login" -> return login(params)
             "loginHelpDismiss" -> { loginModel?.dismissHelpDialog(); return JsonNull }
+            "hideSplash" -> { hideLaunchSplash(); return JsonNull }
+            "discardSplash" -> { discardBrokenSplash(params.text("name")); return JsonNull }
             "reportLog" -> {
                 FileKit.shareFile(fileLogWriter.prepareSendFile())
                 return JsonNull
@@ -270,11 +276,18 @@ object NativeCore : KoinComponent {
         }
     }
 
-    private suspend fun bootstrap(): JsonObject {
+    private suspend fun bootstrap(coldStart: Boolean = false): JsonObject {
         val privacy = getCacheStore { allowPrivacy }
+        val user = if (privacy) UserStore.getMainUser() else null
+        val splash = if (coldStart && user != null) try {
+            cachedLaunchSplash()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } else null
         if (privacy) startRuntime()
         scheduleWidgetSync()
-        val user = if (privacy) UserStore.getMainUser() else null
         val avatar = getConfigStore { customAvatar }.ifBlank {
             val suffix = (user?.info?.name.orEmpty().md5().take(2).toInt(16) % 4) + 1
             "builtin:${if (user?.info?.gender == Gender.FEMALE) "girl" else "boy"}$suffix"
@@ -285,6 +298,7 @@ object NativeCore : KoinComponent {
             put("loggedIn", user != null)
             put("version", appVersionName())
             put("nightMode", getConfigStore { nightMode.name })
+            splash?.let { put("splash", it) }
             put("loginLabel", if (privacy) FeatureString.LOGIN_LABEL.getValue() else "")
             put("helpUrl", HELP_URL)
             put("privacyUrl", PRIVACY_URL)
@@ -332,6 +346,15 @@ object NativeCore : KoinComponent {
                 throw cancelled
             } catch (_: Exception) {
                 // 网络初始化失败时，仍允许读取本地账号和离线课表。
+            }
+            runtime.launch {
+                try {
+                    doCheckDownloadSplash()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    co.touchlab.kermit.Logger.w("Splash cache refresh failed", error)
+                }
             }
             reloadHome()
             changed()
