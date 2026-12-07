@@ -1,3 +1,5 @@
+import { WEEK_CARD_PERIODS } from '../WeekCardPeriods';
+
 interface WeekHeaderItem {
   weekLabel: string;
   dateLabel: string;
@@ -19,7 +21,6 @@ interface WeekGridColumn {
 }
 
 const weekCourseStorage = new LocalStorage();
-const WEEK_CARD_PERIODS: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 @Entry(weekCourseStorage)
 @Component
@@ -122,7 +123,7 @@ struct WeekCourseCard {
         .onClick(() => this.openApp())
       } else {
         Row() {
-          // 左侧节次栏（1~10 节自适应填满卡片高度）
+          // 节次栏与课程列按相同的节数平分剩余高度。
           Column() {
             ForEach(WEEK_CARD_PERIODS, (period: number) => {
               Column() {
@@ -173,7 +174,7 @@ struct WeekCourseCard {
                     }
                     .width('100%')
                     .height('100%')
-                    .padding({ left: 2, right: 2, top: 3, bottom: 2 })
+                    .padding({ left: 2, right: 2, top: slot.step === 1 ? 1 : 3, bottom: slot.step === 1 ? 1 : 2 })
                     .borderRadius(6)
                     .backgroundColor(slot.bgColor)
                     .justifyContent(FlexAlign.SpaceBetween)

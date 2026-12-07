@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { WEEK_CARD_PERIODS } from './WeekCardPeriods';
 
 const LOG_DOMAIN = 0x0000;
 const LOG_TAG = 'XhuWidgetStore';
@@ -255,8 +256,8 @@ function buildTodayCourseData(
   };
 }
 
-function buildWeekColumn(dayIndex: number, courses: WidgetSnapshotItem[]): CardWeekColumn {
-  const maxPeriod = 10;
+export function buildWeekColumn(dayIndex: number, courses: WidgetSnapshotItem[]): CardWeekColumn {
+  const maxPeriod = WEEK_CARD_PERIODS.length;
   const periodMap: Array<WidgetSnapshotItem[]> = [];
   for (let p = 0; p <= maxPeriod; p++) {
     periodMap.push([]);
