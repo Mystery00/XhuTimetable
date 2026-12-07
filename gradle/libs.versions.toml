@@ -5,7 +5,7 @@ kotlin = "2.4.21"
 ksp = "2.3.14"
 agconnect = "1.9.6.301"
 
-app-version = "1.7.1"
+app-version = "1.7.2"
 
 debugPushAppKey = "eec3dd99777142256f3d7584"
 releasePushAppKey = "c369f81f3fc3aa7b6f455686"
