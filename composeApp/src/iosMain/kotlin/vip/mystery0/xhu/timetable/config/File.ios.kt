@@ -2,7 +2,7 @@ package vip.mystery0.xhu.timetable.config
 
 import co.touchlab.kermit.Logger
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.absolutePath
+import io.github.vinceglb.filekit.path
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSDocumentDirectory
@@ -52,7 +52,7 @@ actual val customImageDir: PlatformFile
 
 @OptIn(ExperimentalForeignApi::class)
 actual fun clearDownloadDir() {
-    val downloadDirPath = externalDownloadDir.absolutePath()
+    val downloadDirPath = externalDownloadDir.path
     val fileManager = NSFileManager.defaultManager
     if (fileManager.fileExistsAtPath(downloadDirPath)) {
         val success = fileManager.removeItemAtPath(downloadDirPath, null)

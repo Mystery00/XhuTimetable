@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import io.github.vinceglb.filekit.absolutePath
+import io.github.vinceglb.filekit.path
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.format
 import org.jetbrains.compose.resources.painterResource
@@ -276,13 +276,14 @@ fun InitScreen() {
 
     LaunchedEffect(readyState.canNavigate, readyState.isLogin, readyState.splashFile, readyState.splashId) {
         if (readyState.canNavigate) {
+            val splashFile = readyState.splashFile
+            val splashId = readyState.splashId
             if (!readyState.isLogin) {
                 navController.replaceTo<RouteInit>(RouteLogin(false))
-            } else if (readyState.splashFile == null || readyState.splashId == null) {
+            } else if (splashFile == null || splashId == null) {
                 navController.replaceTo<RouteInit>(RouteMain)
             } else {
-                val splashFilePath = readyState.splashFile!!.absolutePath()
-                navController.replaceTo<RouteInit>(RouteSplashImage(splashFilePath, readyState.splashId!!))
+                navController.replaceTo<RouteInit>(RouteSplashImage(splashFile.path, splashId))
             }
         }
     }

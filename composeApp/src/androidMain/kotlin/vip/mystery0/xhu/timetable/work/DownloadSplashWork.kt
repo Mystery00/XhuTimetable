@@ -5,11 +5,11 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.absolutePath
 import io.github.vinceglb.filekit.createDirectories
-import io.github.vinceglb.filekit.delete
 import io.github.vinceglb.filekit.exists
-import io.github.vinceglb.filekit.list
+import io.github.vinceglb.filekit.isRegularFile
+import io.github.vinceglb.filekit.path
+import io.github.vinceglb.filekit.walk
 import io.ktor.client.HttpClient
 import io.ktor.client.request.url
 import org.koin.core.component.KoinComponent
@@ -19,9 +19,8 @@ import vip.mystery0.xhu.timetable.config.externalPictureDir
 import vip.mystery0.xhu.timetable.config.store.getCacheStore
 import vip.mystery0.xhu.timetable.module.HTTP_CLIENT_FILE
 import vip.mystery0.xhu.timetable.module.downloadFileTo
-import vip.mystery0.xhu.timetable.utils.md5
-import vip.mystery0.xhu.timetable.utils.sha1
-import vip.mystery0.xhu.timetable.utils.sha256
+import vip.mystery0.xhu.timetable.viewmodel.clearStaleSplashFiles
+import vip.mystery0.xhu.timetable.viewmodel.splashCacheFile
 
 class DownloadSplashWork(appContext: Context, workerParams: WorkerParameters) :
     CoroutineWorker(appContext, workerParams), KoinComponent {
@@ -36,19 +35,11 @@ class DownloadSplashWork(appContext: Context, workerParams: WorkerParameters) :
         if (!dir.exists()) {
             dir.createDirectories(true)
         }
-        val files = dir.list().toMutableSet()
-        val splashList = getCacheStore { splashList }
-            .map { splash ->
-                val extension = splash.imageUrl.substringAfterLast(".")
-                val name = "${splash.splashId.toString().sha1()}-${splash.imageUrl.md5()}"
-                val file = PlatformFile(dir, "${name.sha256()}.${extension}")
-                files.removeIf { it.absolutePath() == file.absolutePath() }
-                splash.imageUrl to file
-            }
-            .filter {
-                !it.second.exists()
-            }
-        files.forEach { it.delete() }
+        val targets = getCacheStore { splashList }.map { splash ->
+            splash.imageUrl to splashCacheFile(dir, splash.splashId, splash.imageUrl)
+        }
+        clearStaleSplashFiles(dir.walk(), targets.map { it.second })
+        val splashList = targets.filterNot { it.second.isRegularFile() }
         if (splashList.isEmpty()) {
             return Result.success()
         }
@@ -59,7 +50,7 @@ class DownloadSplashWork(appContext: Context, workerParams: WorkerParameters) :
                     url(it.first)
                 },
             )
-            Log.i(TAG, "save splash to ${it.second.absolutePath()}")
+            Log.i(TAG, "save splash to ${it.second.path}")
         }
         return Result.success()
     }
