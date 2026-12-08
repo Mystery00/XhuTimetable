@@ -15,6 +15,7 @@ import calendarExportTest from './CalendarExport.test';
 import termStartSettingTest from './TermStartSetting.test';
 import startupFlowTest from './StartupFlow.test';
 import startupRuntimeTest from './StartupRuntime.test';
+import developerSettingsTest from './DeveloperSettings.test';
 
 export default function testsuite(): void {
   loginEncryptionTest();
@@ -34,4 +35,5 @@ export default function testsuite(): void {
   termStartSettingTest();
   startupFlowTest();
   startupRuntimeTest();
+  developerSettingsTest();
 }

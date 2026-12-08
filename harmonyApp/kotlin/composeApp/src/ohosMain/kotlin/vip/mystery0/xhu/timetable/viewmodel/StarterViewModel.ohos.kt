@@ -37,6 +37,11 @@ private fun Splash.filename(): String =
 
 private fun usable(path: Path) = SystemFileSystem.metadataOrNull(path)?.let { it.isRegularFile && it.size > 0 } == true
 
+internal suspend fun cachedSplashFileCount(): Int = withContext(Dispatchers.IO) {
+    val dir = directory
+    if (SystemFileSystem.exists(dir)) SystemFileSystem.list(dir).count { ownedName.matches(it.name) && usable(it) } else 0
+}
+
 internal suspend fun cachedLaunchSplash(): JsonObject? = withContext(Dispatchers.IO) {
     if (SplashPolicy.hidden(LocalDate.now(), getCacheStore { hideSplashBefore })) return@withContext null
     val now = Clock.System.now().toEpochMilliseconds()

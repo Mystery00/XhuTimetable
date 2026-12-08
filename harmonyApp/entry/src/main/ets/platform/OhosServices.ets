@@ -438,6 +438,13 @@ export class OhosServices {
     return '';
   }
 
+  async testCrash(payload: string): Promise<string> {
+    if (this.disposed) throw new Error('系统服务已释放');
+    // 在独立事件回调中抛出异常，让 EntryAbility 的未捕获异常处理器留档并退出。
+    setTimeout(() => { throw new Error('Developer requested test crash'); }, 0);
+    return '';
+  }
+
   async shareText(text: string): Promise<string> {
     const record: systemShare.SharedRecord = {
       utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,

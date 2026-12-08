@@ -39,6 +39,22 @@ interface SettingUpdateResult {
   message: string;
 }
 
+interface TeamMember {
+  title: string;
+  subtitle: string;
+  icon: string;
+}
+
+interface TeamMembersResult {
+  items: TeamMember[];
+}
+
+interface TestCrashRequest {
+  confirmed: boolean;
+}
+
+const teamTitle: string = '西瓜课表团队出品';
+
 @Component
 export struct FeatureSettings {
   client: NativeClient | undefined = undefined;
@@ -48,21 +64,43 @@ export struct FeatureSettings {
   onChanged: () => void = () => {};
   onNavigate: (route: string) => void = () => {};
   @State private items: SettingItem[] = [];
+  @State private teamMembers: TeamMember[] = [];
+  @State private failedTeamIcons: string[] = [];
   @State private loading: boolean = false;
   @State private busyKey: string = '';
   @State private switchRevision: number = 0;
   @State private error: string = '';
   private active: boolean = false;
   private epoch: number = 0;
+  private teamEpoch: number = 0;
   private dialog?: CustomDialogController;
 
-  aboutToAppear(): void { this.active = true; this.load(); }
-  aboutToDisappear(): void { this.active = false; this.epoch++; this.dialog?.close(); }
+  aboutToAppear(): void { this.active = true; this.openPage(); }
+  aboutToDisappear(): void { this.active = false; this.epoch++; this.teamEpoch++; this.dialog?.close(); }
 
   private routeChanged(): void {
     this.dialog?.close();
     this.busyKey = '';
-    if (this.active) { this.items = []; this.load(); }
+    if (this.active) { this.items = []; this.openPage(); }
+  }
+
+  private openPage(): void {
+    const current = ++this.teamEpoch;
+    this.teamMembers = [];
+    this.failedTeamIcons = [];
+    this.load();
+    if (this.route === 'settings') this.loadTeam(current);
+  }
+
+  private async loadTeam(current: number): Promise<void> {
+    try {
+      const result = JSON.parse(await this.client!.request('teamMembers')) as TeamMembersResult;
+      if (this.active && current === this.teamEpoch && Array.isArray(result?.items)) {
+        this.teamMembers = result.items;
+      }
+    } catch {
+      // 团队资料不可用时省略此组，其他设置仍可操作。
+    }
   }
 
   private async load(): Promise<void> {
@@ -96,6 +134,9 @@ export struct FeatureSettings {
       const result = JSON.parse(response) as SettingUpdateResult | null;
       const message = result?.message || successMessage;
       if (message) this.getUIContext().getPromptAction().showToast({ message: message });
+      if (key === 'debugMode' && value === 'false') {
+        this.items = this.items.filter((item: SettingItem) => item.group !== '开发者选项');
+      }
       this.onChanged();
       if (key === 'revokePrivacy') return;
       this.busyKey = '';
@@ -119,6 +160,10 @@ export struct FeatureSettings {
       if (previous !== undefined && previous.title === item.group) previous.items.push(item);
       else groups.push({ title: item.group, items: [item] });
     });
+    const about = groups.findIndex((group: SettingGroup) => group.title === '关于与支持');
+    if (about >= 0 && this.teamMembers.length > 0) {
+      groups.splice(about + 1, 0, { title: teamTitle, items: [] });
+    }
     return groups;
   }
 
@@ -139,12 +184,15 @@ export struct FeatureSettings {
     } else this.onNavigate(route);
   }
 
-  private async reportLog(): Promise<void> {
-    this.busyKey = 'diagnostics';
+  private async runAction(key: string, action: string, payload: Object = new Object(), success: string = ''): Promise<void> {
+    this.busyKey = key;
     this.error = '';
     const current = this.epoch;
     try {
-      await this.client!.request('reportLog');
+      await this.client!.request(action, payload);
+      if (this.active && current === this.epoch && success) {
+        this.getUIContext().getPromptAction().showToast({ message: success });
+      }
     } catch (error) {
       if (this.active && current === this.epoch) {
         this.error = featureError(error as Error);
@@ -159,7 +207,29 @@ export struct FeatureSettings {
     if (this.busyKey.length > 0 || this.loading || item.enabled === false) return;
     if (item.type === 'navigate' || item.type === 'switchNavigation') { this.navigate(item); return; }
     if (item.type === 'toggle') { this.update(item.key, (item.value !== 'true').toString()); return; }
-    if (item.key === 'diagnostics') { this.reportLog(); return; }
+    if (item.type === 'info') {
+      if (item.key === 'featurePullTimes') this.load();
+      return;
+    }
+    if (item.key === 'diagnostics') { this.runAction(item.key, 'reportLog'); return; }
+    if (item.key === 'copyDeviceId') {
+      this.runAction(item.key, 'copyDeviceId', new Object(), '已复制设备 ID');
+      return;
+    }
+    if (item.key === 'testCrash') {
+      const current = this.epoch;
+      this.getUIContext().showAlertDialog({
+        width: dialogWidth(this.getUIContext()), alignment: DialogAlignment.Center,
+        title: item.title, message: '应用将立即崩溃并退出，确认触发测试崩溃吗？',
+        primaryButton: { value: '取消', action: () => {} },
+        secondaryButton: { value: '确认崩溃', fontColor: $r('app.color.danger'), action: () => {
+          if (!this.active || current !== this.epoch || this.busyKey.length > 0) return;
+          const request: TestCrashRequest = { confirmed: true };
+          this.runAction(item.key, 'testCrash', request);
+        } }
+      });
+      return;
+    }
     if (item.type === 'action') {
       let message = item.summary || '确定执行此操作吗？';
       let confirm = '确定';
@@ -225,6 +295,29 @@ export struct FeatureSettings {
   }
 
   @Builder
+  private teamRow(member: TeamMember, index: number) {
+    Row({ space: 16 }) {
+      Stack() {
+        if (member.icon.length > 0 && !this.failedTeamIcons.includes(member.icon)) {
+          Image(member.icon).width(36).height(36).borderRadius(18).objectFit(ImageFit.Cover)
+            .onError(() => {
+              if (this.active && !this.failedTeamIcons.includes(member.icon)) {
+                this.failedTeamIcons = this.failedTeamIcons.concat([member.icon]);
+              }
+            })
+        } else {
+          Text(member.title.slice(0, 1)).width(36).height(36).borderRadius(18).textAlign(TextAlign.Center)
+            .fontSize(16).fontColor($r('app.color.on_primary_container')).backgroundColor($r('app.color.primary_container'))
+        }
+      }.width(40).height(40).id('setting-team-avatar-' + index).accessibilityText(member.title)
+      Column({ space: 4 }) {
+        Text(member.title).fontSize(16).fontColor($r('app.color.text_primary')).width('100%')
+        Text(member.subtitle).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 }).id('setting-team-member-' + index)
+  }
+
+  @Builder
   private settingRow(item: SettingItem) {
     Row({ space: 16 }) {
       Row({ space: 16 }) {
@@ -235,7 +328,7 @@ export struct FeatureSettings {
               .strokeLineCap(LineCapStyle.Round).strokeLineJoin(LineJoinStyle.Round)
           }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' })
             .fill(Color.Transparent).width(24).height(24).accessibilityLevel('no')
-        } else {
+        } else if (item.group !== '开发者选项' || item.key === 'revokePrivacy') {
           Image($rawfile(roundedSettingIcons[item.key] ?? ('shared/' + (item.icon || 'ic_settings') + '.svg')))
             .width(24).height(24).fillColor($r('app.color.text_primary')).accessibilityLevel('no')
         }
@@ -282,8 +375,15 @@ export struct FeatureSettings {
                   .padding({ left: 8, right: 8, top: 8, bottom: 6 })
               }
               Column() {
-                ForEach(group.items, (item: SettingItem) => { this.settingRow(item) },
-                  (item: SettingItem) => item.key + ':' + JSON.stringify(item) + ':' + this.switchRevision)
+                if (group.title === teamTitle) {
+                  Column() {
+                    ForEach(this.teamMembers, (member: TeamMember, index: number) => { this.teamRow(member, index) },
+                      (member: TeamMember, index: number) => index + ':' + JSON.stringify(member))
+                  }.width('100%').id('settings-team')
+                } else {
+                  ForEach(group.items, (item: SettingItem) => { this.settingRow(item) },
+                    (item: SettingItem) => item.key + ':' + JSON.stringify(item) + ':' + this.switchRevision)
+                }
               }.width('100%').backgroundColor($r('app.color.card')).borderRadius(20).clip(true)
                 .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.35) })
             }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 6 })

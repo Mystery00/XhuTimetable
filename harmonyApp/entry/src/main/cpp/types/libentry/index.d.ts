@@ -14,6 +14,7 @@ export interface PlatformServices {
   closeFeedback(payload: string): Promise<string>;
   feedbackSnapshot(payload: string): Promise<string>;
   copyText(text: string): Promise<string>;
+  testCrash(payload: string): Promise<string>;
   shareText(text: string): Promise<string>;
   downloadSplash(payload: string): Promise<string>;
   validateSchoolCalendarImage(path: string): Promise<string>;

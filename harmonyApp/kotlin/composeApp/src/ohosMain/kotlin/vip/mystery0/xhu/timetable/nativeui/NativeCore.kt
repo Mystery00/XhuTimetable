@@ -17,6 +17,7 @@ import vip.mystery0.xhu.timetable.utils.now
 import kotlinx.serialization.json.*
 import org.koin.core.component.KoinComponent
 import vip.mystery0.xhu.timetable.base.appVersionName
+import vip.mystery0.xhu.timetable.base.publicDeviceId
 import vip.mystery0.xhu.timetable.config.Customisable
 import vip.mystery0.xhu.timetable.config.FeatureString
 import vip.mystery0.xhu.timetable.config.Feature as AppFeature
@@ -281,6 +282,13 @@ object NativeCore : KoinComponent {
             "feedbackSend" -> NativeQueries.feedbackSend(params).also { changed() }
             "urge" -> NativeQueries.urge(params)
             "settings" -> NativeSettings.snapshot(params.text("kind", "settings"))
+            "teamMembers" -> buildJsonObject {
+                put("items", nativeJson.encodeToJsonElement(StartRepo.loadTeamMemberList()))
+            }
+            "copyDeviceId", "testCrash" -> {
+                runDeveloperSettingsAction(action, params, getConfigStore { debugMode }, ::publicDeviceId, ArkTsBridge::call)
+                JsonNull
+            }
             "saveAppearance" -> {
                 NativeSettings.saveAppearance(params["values"] as? JsonObject ?: error("界面设置内容无效"))
                 reloadHome()

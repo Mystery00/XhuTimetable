@@ -16,6 +16,7 @@ import org.koin.core.component.inject
 import org.koin.core.qualifier.named
 import vip.mystery0.xhu.timetable.base.appVersionCode
 import vip.mystery0.xhu.timetable.base.appVersionName
+import vip.mystery0.xhu.timetable.base.publicDeviceId
 import vip.mystery0.xhu.timetable.config.Customisable
 import vip.mystery0.xhu.timetable.config.store.*
 import vip.mystery0.xhu.timetable.config.store.UserStore.withAutoLoginOnce
@@ -35,9 +36,12 @@ import vip.mystery0.xhu.timetable.ui.theme.isSupportedOnCurrentPlatform
 import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
 import vip.mystery0.xhu.timetable.utils.atStartWeek
+import vip.mystery0.xhu.timetable.utils.chinaDateTime
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
 import vip.mystery0.xhu.timetable.utils.timeFormatter
+import vip.mystery0.xhu.timetable.viewmodel.SplashPolicy
+import vip.mystery0.xhu.timetable.viewmodel.cachedSplashFileCount
 import kotlin.reflect.KMutableProperty1
 
 object NativeSettings : KoinComponent {
@@ -118,12 +122,33 @@ object NativeSettings : KoinComponent {
                     setting("licenses", "开源依赖项说明", "", "navigate", "", "关于与支持", icon = "ic_notice", route = "about"),
                     setting("pushId", "推送注册 ID", "", "action", "暂无", "关于与支持", icon = "ic_action_notify_course", enabled = false),
                     setting("diagnostics", "上报诊断日志", "", "action", "向开发者分享运行日志以辅助排查问题", "关于与支持", icon = "ic_feedback"),
-                ) + if (debugMode) listOf(
-                    setting("debugMode", "启用开发者模式", "true", "toggle", "", "开发者选项"),
-                    setting("revokePrivacy", "撤销隐私授权", "", "action", "", "开发者选项"),
-                ) else emptyList()
+                )
             }
         }.toMutableList()
+        if (kind == "settings" && getConfigStore { debugMode }) {
+            val splashInfo = readDiagnosticSummary {
+                val fileCount = cachedSplashFileCount()
+                getCacheStore {
+                    val until = hideSplashBefore
+                    val visibility = if (SplashPolicy.hidden(LocalDate.now(), until)) "隐藏至 ${until.format(dateFormatter)}" else "允许展示"
+                    "已缓存 ${fileCount} 张图片，清单 ${splashList.size} 项 · $visibility"
+                }
+            }
+            val featureHistory = readDiagnosticSummary {
+                getCacheStore {
+                    featurePullLastExecuteTime.sortedDescending().joinToString("\n") { it.format(chinaDateTime) }.ifEmpty { "暂无拉取记录" }
+                }
+            }
+            val group = "开发者选项"
+            items += listOf(
+                setting("debugMode", "启用开发者模式", "true", "toggle", "", group),
+                setting("splashInfo", "启动页信息", "", "info", splashInfo, group),
+                setting("copyDeviceId", "设备 ID", "", "action", publicDeviceId(), group),
+                setting("featurePullTimes", "FeatureHub 最近拉取时间", "", "info", featureHistory, group),
+                setting("revokePrivacy", "撤销隐私授权", "", "action", "", group),
+                setting("testCrash", "测试崩溃", "", "action", "", group),
+            )
+        }
         if (kind == "classSettings") {
             val campus = try {
                 val user = UserStore.mainUser()
