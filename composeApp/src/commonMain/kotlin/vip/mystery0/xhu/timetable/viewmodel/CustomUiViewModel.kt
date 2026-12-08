@@ -26,34 +26,39 @@ class CustomUiViewModel : ComposeViewModel() {
 
     private val _customUi = MutableStateFlow(GlobalConfigStore.customUi)
     val customUi: StateFlow<CustomUi> = _customUi
+    private val _savedUi = MutableStateFlow(_customUi.value)
+    val savedUi: StateFlow<CustomUi> = _savedUi
 
-    val weekItemHeight = MutableStateFlow(CustomUi.DEFAULT.weekItemHeight)
-    val todayBackgroundAlpha = MutableStateFlow(CustomUi.DEFAULT.todayBackgroundAlpha)
-    val weekBackgroundAlpha = MutableStateFlow(CustomUi.DEFAULT.weekBackgroundAlpha)
-    val weekItemCorner = MutableStateFlow(CustomUi.DEFAULT.weekItemCorner)
-    val weekTitleTemplate = MutableStateFlow(CustomUi.DEFAULT.weekTitleTemplate)
-    val weekNotTitleTemplate = MutableStateFlow(CustomUi.DEFAULT.weekNotTitleTemplate)
-    val weekTitleTextSize = MutableStateFlow(CustomUi.DEFAULT.weekTitleTextSize)
-    val backgroundImageBlur = MutableStateFlow(CustomUi.DEFAULT.backgroundImageBlur)
+    val todayCourseStyle = MutableStateFlow(_customUi.value.todayCourseStyle)
+    val showTodayWeekStrip = MutableStateFlow(_customUi.value.showTodayWeekStrip)
+    val weekItemHeight = MutableStateFlow(_customUi.value.weekItemHeight)
+    val todayBackgroundAlpha = MutableStateFlow(_customUi.value.todayBackgroundAlpha)
+    val weekBackgroundAlpha = MutableStateFlow(_customUi.value.weekBackgroundAlpha)
+    val weekItemCorner = MutableStateFlow(_customUi.value.weekItemCorner)
+    val weekTitleTemplate = MutableStateFlow(_customUi.value.weekTitleTemplate)
+    val weekNotTitleTemplate = MutableStateFlow(_customUi.value.weekNotTitleTemplate)
+    val weekTitleTextSize = MutableStateFlow(_customUi.value.weekTitleTextSize)
+    val backgroundImageBlur = MutableStateFlow(_customUi.value.backgroundImageBlur)
 
     fun init() {
-        loadCustomUi()
+        // 同一导航条目重建界面时保留草稿，只刷新用于预览的课程。
         refreshRandomCourse()
     }
 
-    private fun loadCustomUi() {
-        viewModelScope.safeLaunch {
-            val customUi = getConfigStore { customUi }
-            _customUi.value = customUi
-            weekItemHeight.value = customUi.weekItemHeight
-            todayBackgroundAlpha.value = customUi.todayBackgroundAlpha
-            weekBackgroundAlpha.value = customUi.weekBackgroundAlpha
-            weekItemCorner.value = customUi.weekItemCorner
-            weekTitleTemplate.value = customUi.weekTitleTemplate
-            weekNotTitleTemplate.value = customUi.weekNotTitleTemplate
-            weekTitleTextSize.value = customUi.weekTitleTextSize
-            backgroundImageBlur.value = customUi.backgroundImageBlur
-        }
+    private suspend fun loadCustomUi() {
+        val customUi = getConfigStore { customUi }
+        _savedUi.value = customUi
+        _customUi.value = customUi
+        weekItemHeight.value = customUi.weekItemHeight
+        todayBackgroundAlpha.value = customUi.todayBackgroundAlpha
+        weekBackgroundAlpha.value = customUi.weekBackgroundAlpha
+        weekItemCorner.value = customUi.weekItemCorner
+        weekTitleTemplate.value = customUi.weekTitleTemplate
+        weekNotTitleTemplate.value = customUi.weekNotTitleTemplate
+        weekTitleTextSize.value = customUi.weekTitleTextSize
+        backgroundImageBlur.value = customUi.backgroundImageBlur
+        todayCourseStyle.value = customUi.todayCourseStyle
+        showTodayWeekStrip.value = customUi.showTodayWeekStrip
     }
 
     fun refreshRandomCourse() {
@@ -82,45 +87,31 @@ class CustomUiViewModel : ComposeViewModel() {
         }
     }
 
-    fun reset() {
-        viewModelScope.safeLaunch {
-            setConfigStore { customUi = CustomUi.DEFAULT }
-            loadCustomUi()
-        }
-    }
+    suspend fun reset() = persist(CustomUi.DEFAULT)
+
+    private fun draft() = CustomUi(
+        todayBackgroundAlpha = todayBackgroundAlpha.value,
+        weekItemHeight = weekItemHeight.value,
+        weekBackgroundAlpha = weekBackgroundAlpha.value,
+        weekItemCorner = weekItemCorner.value,
+        weekTitleTemplate = weekTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekTitleTemplate },
+        weekNotTitleTemplate = weekNotTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekNotTitleTemplate },
+        weekTitleTextSize = weekTitleTextSize.value,
+        backgroundImageBlur = backgroundImageBlur.value,
+        todayCourseStyle = todayCourseStyle.value,
+        showTodayWeekStrip = showTodayWeekStrip.value,
+    )
 
     fun update() {
-        viewModelScope.safeLaunch {
-            val nowCustomUi = CustomUi(
-                todayBackgroundAlpha.value,
-                weekItemHeight.value,
-                weekBackgroundAlpha.value,
-                weekItemCorner.value,
-                weekTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekTitleTemplate },
-                weekNotTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekNotTitleTemplate },
-                weekTitleTextSize.value,
-                backgroundImageBlur.value,
-            )
-            _customUi.value = nowCustomUi
-        }
+        _customUi.value = draft()
     }
 
-    fun save() {
-        viewModelScope.safeLaunch {
-            val nowCustomUi = CustomUi(
-                todayBackgroundAlpha.value,
-                weekItemHeight.value,
-                weekBackgroundAlpha.value,
-                weekItemCorner.value,
-                weekTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekTitleTemplate },
-                weekNotTitleTemplate.value.ifEmpty { CustomUi.DEFAULT.weekNotTitleTemplate },
-                weekTitleTextSize.value,
-                backgroundImageBlur.value,
-            )
-            setConfigStore { customUi = nowCustomUi }
-            EventBus.post(EventType.CHANGE_CUSTOM_UI)
-            EventBus.post(EventType.CHANGE_MAIN_BACKGROUND)
-            loadCustomUi()
-        }
+    suspend fun save() = persist(draft())
+
+    private suspend fun persist(value: CustomUi) {
+        setConfigStore { customUi = value }
+        EventBus.post(EventType.CHANGE_CUSTOM_UI)
+        EventBus.post(EventType.CHANGE_MAIN_BACKGROUND)
+        loadCustomUi()
     }
 }

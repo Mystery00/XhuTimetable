@@ -21,6 +21,7 @@ import vip.mystery0.xhu.timetable.config.Customisable
 import vip.mystery0.xhu.timetable.config.store.*
 import vip.mystery0.xhu.timetable.config.store.UserStore.withAutoLoginOnce
 import vip.mystery0.xhu.timetable.model.CustomUi
+import vip.mystery0.xhu.timetable.model.TodayCourseStyle
 import vip.mystery0.xhu.timetable.model.TermStartChangeAlert
 import vip.mystery0.xhu.timetable.module.HTTP_CLIENT_FILE
 import vip.mystery0.xhu.timetable.module.PRIVACY_URL
@@ -60,6 +61,10 @@ object NativeSettings : KoinComponent {
         val items = getConfigStore {
             when (kind) {
                 "customUi" -> listOf(
+                    setting("todayCourseStyle", "页面样式", customUi.todayCourseStyle.name, "select", "", "今日课表",
+                        listOf(option("TIMELINE", "现代时间轴"), option("CLASSIC", "经典卡片"))),
+                    setting("showTodayWeekStrip", "显示顶部周历切换条", customUi.showTodayWeekStrip.toString(), "switch",
+                        "开启后可快速切换本周其他天；关闭后恢复经典紧凑视图，将无法在今日页切换日期", "今日课表"),
                     setting("todayBackgroundAlpha", "今日卡片透明度", customUi.todayBackgroundAlpha.toString(), "number", "30–100%", "今日课表"),
                     setting("weekItemHeight", "课表格子高度", customUi.weekItemHeight.toString(), "number", "50–150", "本周课表"),
                     setting("weekBackgroundAlpha", "课表格子透明度", customUi.weekBackgroundAlpha.toString(), "number", "30–100%", "本周课表"),
@@ -268,6 +273,8 @@ object NativeSettings : KoinComponent {
                 "practicalCourseTemplate" -> customAccountTitle = customAccountTitle.copy(practicalCourseTemplate = value)
                 "weekItemHeight" -> customUi = customUi.copy(weekItemHeight = decimal(50F, 150F))
                 "weekBackgroundAlpha" -> customUi = customUi.copy(weekBackgroundAlpha = decimal(0.3F, 1F))
+                "todayCourseStyle" -> customUi = customUi.copy(todayCourseStyle = TodayCourseStyle.valueOf(value))
+                "showTodayWeekStrip" -> customUi = customUi.copy(showTodayWeekStrip = boolean())
                 "todayBackgroundAlpha" -> customUi = customUi.copy(todayBackgroundAlpha = decimal(0.3F, 1F))
                 "weekItemCorner" -> customUi = customUi.copy(weekItemCorner = decimal(0F, 24F))
                 "weekTitleTextSize" -> customUi = customUi.copy(weekTitleTextSize = decimal(8F, 18F))
@@ -310,6 +317,8 @@ object NativeSettings : KoinComponent {
         val previous = getConfigStore { customUi }
         fun number(key: String, fallback: Float, min: Float, max: Float) = boundedDecimal(values.text(key, fallback.toString()), min, max)
         val updated = previous.copy(
+            todayCourseStyle = TodayCourseStyle.valueOf(values.text("todayCourseStyle", previous.todayCourseStyle.name)),
+            showTodayWeekStrip = values.text("showTodayWeekStrip", previous.showTodayWeekStrip.toString()).toBooleanStrict(),
             todayBackgroundAlpha = number("todayBackgroundAlpha", previous.todayBackgroundAlpha, 0.3F, 1F),
             weekItemHeight = number("weekItemHeight", previous.weekItemHeight, 50F, 150F),
             weekBackgroundAlpha = number("weekBackgroundAlpha", previous.weekBackgroundAlpha, 0.3F, 1F),

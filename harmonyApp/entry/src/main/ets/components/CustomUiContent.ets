@@ -1,3 +1,4 @@
+import { ClassicTodayCourse, ClassicTodayRail } from './ClassicTodayCards';
 import { DisplayItem, HomeState, SettingItem, SettingsState, WeekPage, WeekCell } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
 import { FeatureKindRequest, FeatureSettingRequest } from './FeatureContracts';
@@ -21,6 +22,8 @@ interface AppearanceSlider {
 
 function defaultAppearance(): Record<string, string> {
   const values: Record<string, string> = {};
+  values['todayCourseStyle'] = 'TIMELINE';
+  values['showTodayWeekStrip'] = 'true';
   values['todayBackgroundAlpha'] = '1';
   values['weekItemHeight'] = '72';
   values['weekBackgroundAlpha'] = '0.8';
@@ -50,6 +53,7 @@ function appearanceSamples(): DisplayItem[] {
     item.time = '08:00 - 09:40';
     item.startTime = '08:00';
     item.endTime = '09:40';
+    item.fields = [{ key: 'periods', label: '节次', value: '1-2节' }];
     item.color = colors[index];
     item.status = index === 0 || index === 5 ? '非本周' : '';
     return item;
@@ -132,7 +136,9 @@ export struct CustomUiContent {
       const keys = Object.keys(values);
       state.items.forEach((item: SettingItem) => {
         if (!keys.includes(item.key)) return;
-        if (item.key === 'weekTitleTemplate' || item.key === 'weekNotTitleTemplate') values[item.key] = item.value;
+        if (item.key === 'todayCourseStyle') values[item.key] = item.value === 'CLASSIC' ? 'CLASSIC' : 'TIMELINE';
+        else if (item.key === 'showTodayWeekStrip') values[item.key] = item.value === 'false' ? 'false' : 'true';
+        else if (item.key === 'weekTitleTemplate' || item.key === 'weekNotTitleTemplate') values[item.key] = item.value;
         else if (Number.isFinite(Number(item.value))) values[item.key] = Number(item.value).toString();
       });
       this.draft = values;
@@ -293,6 +299,8 @@ export struct CustomUiContent {
     card.color = course.color;
     card.startTime = course.startTime;
     card.endTime = course.endTime;
+    card.status = '未开始';
+    card.sourceTag = course.sourceTag;
     card.time = course.fields?.find(field => field.key === 'periods')?.value ?? '';
     return card;
   }
@@ -388,8 +396,15 @@ export struct CustomUiContent {
             }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
           }.width('100%').height('100%').padding(12 * this.previewScale)
         } else {
-          Column() { ScheduleCard({ item: this.todayItem(), cardOpacity: this.value('todayBackgroundAlpha') }) }
+          if (this.draft['todayCourseStyle'] === 'CLASSIC') {
+            Stack({ alignContent: Alignment.Start }) {
+              ClassicTodayRail({ alpha: this.value('todayBackgroundAlpha') })
+              ClassicTodayCourse({ item: this.todayItem(), alpha: this.value('todayBackgroundAlpha') })
+            }.width('100%').height('100%').padding(12)
+          } else {
+            Column() { ScheduleCard({ item: this.todayItem(), cardOpacity: this.value('todayBackgroundAlpha') }) }
             .width('100%').height('100%').padding(12).justifyContent(FlexAlign.Center)
+          }
         }
         Row() {
           if (this.samplePreview()) {
@@ -455,8 +470,48 @@ export struct CustomUiContent {
         .blockStyle({ type: SliderBlockType.SHAPE, shape: new Rect({ width: 4, height: 44, radius: 2 }) })
         .blockSize({ width: 4, height: 44 }).blockColor($r('app.color.primary'))
         .enabled(this.loaded && !this.busy && !this.loading)
-        .id('custom-ui-slider-' + item.key).onChange((value: number) => this.change(item.key, (value / item.scale).toString()))
+        .id('custom-ui-slider-' + item.key).onChange((value: number) => {
+          this.change(item.key, (value / item.scale).toString());
+          if (item.key === 'todayBackgroundAlpha') this.previewMode = 1;
+        })
     }.padding({ left: 16, right: 16, top: 10, bottom: 10 }).width('100%')
+  }
+
+  @Builder
+  private todayOptions() {
+    Column({ space: 8 }) {
+      Text('页面样式').fontSize(16).fontColor($r('app.color.text_primary'))
+      Row() {
+        ForEach(['TIMELINE', 'CLASSIC'], (style: string) => {
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 6 }) {
+              if (this.draft['todayCourseStyle'] === style) {
+                ProfileUiIcon({ kind: 'check', iconSize: 16, tint: $r('app.color.on_secondary_container') })
+              }
+              Text(style === 'CLASSIC' ? '经典卡片' : '现代时间轴').fontSize(14)
+                .fontColor(this.draft['todayCourseStyle'] === style ? $r('app.color.on_secondary_container') : $r('app.color.text_primary'))
+            }
+          }.layoutWeight(1).height(40).id('custom-ui-style-' + style)
+            .accessibilitySelected(this.draft['todayCourseStyle'] === style)
+            .backgroundColor(this.draft['todayCourseStyle'] === style ? $r('app.color.secondary_container') : Color.Transparent)
+            .border({ width: 1, color: $r('app.color.outline') })
+            .borderRadius({ topLeft: style === 'TIMELINE' ? 20 : 0, bottomLeft: style === 'TIMELINE' ? 20 : 0,
+              topRight: style === 'CLASSIC' ? 20 : 0, bottomRight: style === 'CLASSIC' ? 20 : 0 })
+            .onClick(() => { this.change('todayCourseStyle', style); this.previewMode = 1; })
+        }, (style: string) => style)
+      }.width('100%')
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(16).enabled(this.loaded && !this.busy && !this.loading)
+    this.divider()
+    Row({ space: 12 }) {
+      Column({ space: 4 }) {
+        Text('显示顶部周历切换条').fontSize(16).fontColor($r('app.color.text_primary'))
+        Text('开启后可快速切换本周其他天；关闭后恢复经典紧凑视图，将无法在今日页切换日期')
+          .fontSize(12).lineHeight(17).fontColor($r('app.color.text_secondary'))
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      Toggle({ type: ToggleType.Switch, isOn: this.draft['showTodayWeekStrip'] !== 'false' })
+        .id('custom-ui-show-week-strip').accessibilityText('显示顶部周历切换条')
+        .onChange((value: boolean) => this.change('showTodayWeekStrip', value.toString()))
+    }.width('100%').padding(16).enabled(this.loaded && !this.busy && !this.loading)
   }
 
   @Builder
@@ -483,7 +538,11 @@ export struct CustomUiContent {
           }
           Column() {
             this.groupTitle('今日课程页面')
-            Column() { this.slider(this.todaySlider) }.width('100%').backgroundColor($r('app.color.card')).borderRadius(20)
+            Column() {
+              this.todayOptions()
+              this.divider()
+              this.slider(this.todaySlider)
+            }.width('100%').backgroundColor($r('app.color.card')).borderRadius(20)
               .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.35) })
           }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 6 })
           Column() {

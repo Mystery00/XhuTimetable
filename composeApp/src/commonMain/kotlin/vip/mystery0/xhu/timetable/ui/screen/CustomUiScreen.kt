@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import me.zhanghai.compose.preference.SwitchPreference
 import me.zhanghai.compose.preference.Preference
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.painterResource
@@ -63,6 +69,7 @@ import vip.mystery0.xhu.timetable.Platform
 import vip.mystery0.xhu.timetable.base.HandleBackPress
 import vip.mystery0.xhu.timetable.config.store.GlobalConfigStore
 import vip.mystery0.xhu.timetable.model.CustomUi
+import vip.mystery0.xhu.timetable.model.TodayCourseStyle
 import vip.mystery0.xhu.timetable.model.TitleTemplate
 import vip.mystery0.xhu.timetable.model.format
 import vip.mystery0.xhu.timetable.platform
@@ -73,8 +80,33 @@ import vip.mystery0.xhu.timetable.ui.component.preference.XhuSettingsGroup
 import vip.mystery0.xhu.timetable.ui.navigation.LocalNavController
 import vip.mystery0.xhu.timetable.ui.theme.XhuIcons
 import vip.mystery0.xhu.timetable.ui.theme.XhuImages
+import vip.mystery0.xhu.timetable.utils.now
+import vip.mystery0.xhu.timetable.viewmodel.CourseStatus
+import vip.mystery0.xhu.timetable.viewmodel.TodayCourseSheet
 import vip.mystery0.xhu.timetable.viewmodel.CustomUiViewModel
 import kotlin.math.roundToInt
+
+private val todayPreviewSamples = listOf(
+    "高等数学" to Color(0xFF4F86C6), "大学英语" to Color(0xFF5C9D70),
+    "程序设计" to Color(0xFFA678BA), "大学物理" to Color(0xFFC7895A),
+    "线性代数" to Color(0xFF5A9F9A), "体育" to Color(0xFFAD7690),
+)
+
+private fun sampleTodayCourse(index: Int): TodayCourseSheet {
+    val (name, color) = todayPreviewSamples[index]
+    return TodayCourseSheet(
+        courseName = name,
+        teacherName = "示例教师",
+        timeSet = mutableSetOf(1, 2),
+        timeText = LocalTime(8, 0) to LocalTime(9, 40),
+        timeString = "1-2节",
+        location = "示例教室",
+        color = color,
+        showDate = LocalDate.now(),
+        accountTitle = "",
+        courseStatus = CourseStatus.BEFORE,
+    )
+}
 
 @Composable
 fun CustomUiScreen() {
@@ -87,15 +119,38 @@ fun CustomUiScreen() {
     val weekNotTitleTemplate by viewModel.weekNotTitleTemplate.collectAsState()
     val customUi by viewModel.customUi.collectAsState()
 
+    var sampleIndex by remember { mutableIntStateOf(0) }
     var previewMode by remember { mutableIntStateOf(0) } // 0 = 周课表预览, 1 = 今日卡片预览
-    var hasUnsavedChanges by remember { mutableStateOf(false) }
+    val savedUi by viewModel.savedUi.collectAsState()
+    val hasUnsavedChanges = customUi != savedUi
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val titleTemplateDialog = rememberXhuDialogState()
     val notTitleTemplateDialog = rememberXhuDialogState()
     val resetConfirmDialog = rememberXhuDialogState()
     val unsavedExitDialog = rememberXhuDialogState()
 
+    fun persist(reset: Boolean = false, exitAfterSave: Boolean = false) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                if (reset) viewModel.reset() else viewModel.save()
+                showToast(if (reset) "已恢复默认设置" else "界面配置已保存")
+                if (exitAfterSave) navController.popBackStack()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showToast(if (reset) "恢复默认设置失败，请重试" else "保存界面配置失败，请重试")
+            } finally {
+                saving = false
+            }
+        }
+    }
+
     fun handleBack() {
+        if (saving) return
         if (hasUnsavedChanges) {
             unsavedExitDialog.show()
         } else {
@@ -103,7 +158,7 @@ fun CustomUiScreen() {
         }
     }
 
-    HandleBackPress(enabled = hasUnsavedChanges, backPressed = ::handleBack)
+    HandleBackPress(enabled = hasUnsavedChanges || saving, backPressed = ::handleBack)
 
     LaunchedEffect(Unit) {
         viewModel.init()
@@ -128,18 +183,15 @@ fun CustomUiScreen() {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { resetConfirmDialog.show() }) {
+                    IconButton(enabled = !saving, onClick = { resetConfirmDialog.show() }) {
                         Icon(
                             imageVector = Icons.Rounded.SettingsBackupRestore,
                             contentDescription = "恢复默认",
                         )
                     }
                     IconButton(
-                        onClick = {
-                            viewModel.save()
-                            hasUnsavedChanges = false
-                            showToast("界面配置已保存")
-                        }
+                        enabled = !saving,
+                        onClick = { persist() },
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
@@ -253,24 +305,45 @@ fun CustomUiScreen() {
                                 }
                             } else {
                                 Box(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().then(
+                                        if (customUi.todayCourseStyle == TodayCourseStyle.CLASSIC) {
+                                            Modifier.classicTodayRail(customUi.todayBackgroundAlpha)
+                                        } else Modifier
+                                    ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (randomTodayCourse.isNotEmpty()) {
-                                        DrawCourseCard(
-                                            customUi = customUi,
-                                            course = randomTodayCourse.first(),
-                                            multiAccountMode = false,
-                                            showStatus = true,
-                                        )
+                                    val course = randomTodayCourse.firstOrNull() ?: remember(sampleIndex) {
+                                        sampleTodayCourse(sampleIndex)
                                     }
+                                    DrawCourseCard(
+                                        customUi = customUi,
+                                        course = course,
+                                        multiAccountMode = false,
+                                        showStatus = true,
+                                    )
                                 }
                             }
                         }
 
+                        if (previewMode == 1 && randomTodayCourse.isEmpty()) {
+                            Surface(
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text("预览样例", style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
                         // 右上角刷新预览样例按钮
                         FilledTonalIconButton(
-                            onClick = { viewModel.refreshRandomCourse() },
+                            onClick = {
+                                if (previewMode == 1 && randomTodayCourse.isEmpty()) {
+                                    sampleIndex = (sampleIndex + 1) % todayPreviewSamples.size
+                                }
+                                viewModel.refreshRandomCourse()
+                            },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp)
@@ -314,16 +387,54 @@ fun CustomUiScreen() {
                     .padding(bottom = 24.dp + bottomPadding),
             ) {
                 XhuSettingsGroup(title = { Text("今日课程页面") }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("页面样式", style = MaterialTheme.typography.bodyLarge)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            TodayCourseStyle.entries.forEachIndexed { index, style ->
+                                SegmentedButton(
+                                    selected = customUi.todayCourseStyle == style,
+                                    enabled = !saving,
+                                    onClick = {
+                                        previewMode = 1
+                                        if (customUi.todayCourseStyle != style) {
+                                            viewModel.todayCourseStyle.value = style
+                                            viewModel.update()
+                                        }
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(index, TodayCourseStyle.entries.size),
+                                ) {
+                                    Text(when (style) {
+                                        TodayCourseStyle.TIMELINE -> "现代时间轴"
+                                        TodayCourseStyle.CLASSIC -> "经典卡片"
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    SwitchPreference(
+                        value = customUi.showTodayWeekStrip,
+                        enabled = !saving,
+                        onValueChange = {
+                            viewModel.showTodayWeekStrip.value = it
+                            viewModel.update()
+                        },
+                        title = { Text("显示顶部周历切换条") },
+                        summary = { Text("开启后可快速切换本周其他天；关闭后恢复经典紧凑视图，将无法在今日页切换日期") },
+                    )
                     val todayBackgroundAlpha by viewModel.todayBackgroundAlpha.collectAsState()
                     LabeledSliderItem(
                         title = "卡片不透明度",
+                        enabled = !saving,
                         valueText = "${(todayBackgroundAlpha * 100).roundToInt()}%",
                         value = todayBackgroundAlpha * 100f,
                         range = 30f..100f,
                         onValueChange = {
+                            previewMode = 1
                             viewModel.todayBackgroundAlpha.value = it / 100f
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                 }
@@ -332,13 +443,13 @@ fun CustomUiScreen() {
                     val weekItemHeight by viewModel.weekItemHeight.collectAsState()
                     LabeledSliderItem(
                         title = "格子高度",
+                        enabled = !saving,
                         valueText = "${weekItemHeight.roundToInt()} dp",
                         value = weekItemHeight,
                         range = 50f..150f,
                         onValueChange = {
                             viewModel.weekItemHeight.value = it
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                     HorizontalDivider(
@@ -348,13 +459,13 @@ fun CustomUiScreen() {
                     val weekBackgroundAlpha by viewModel.weekBackgroundAlpha.collectAsState()
                     LabeledSliderItem(
                         title = "课程格子不透明度",
+                        enabled = !saving,
                         valueText = "${(weekBackgroundAlpha * 100).roundToInt()}%",
                         value = weekBackgroundAlpha * 100f,
                         range = 30f..100f,
                         onValueChange = {
                             viewModel.weekBackgroundAlpha.value = it / 100f
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                     HorizontalDivider(
@@ -364,13 +475,13 @@ fun CustomUiScreen() {
                     val weekItemCorner by viewModel.weekItemCorner.collectAsState()
                     LabeledSliderItem(
                         title = "格子圆角大小",
+                        enabled = !saving,
                         valueText = "${weekItemCorner.roundToInt()} dp",
                         value = weekItemCorner,
                         range = 0f..24f,
                         onValueChange = {
                             viewModel.weekItemCorner.value = it
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                     HorizontalDivider(
@@ -380,13 +491,13 @@ fun CustomUiScreen() {
                     val weekTitleTextSize by viewModel.weekTitleTextSize.collectAsState()
                     LabeledSliderItem(
                         title = "格子文字大小",
+                        enabled = !saving,
                         valueText = "${weekTitleTextSize.roundToInt()} sp",
                         value = weekTitleTextSize,
                         range = 8f..18f,
                         onValueChange = {
                             viewModel.weekTitleTextSize.value = it
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                     HorizontalDivider(
@@ -400,18 +511,17 @@ fun CustomUiScreen() {
                         valueText = "${backgroundImageBlur.roundToInt()} dp",
                         value = backgroundImageBlur,
                         range = 0f..30f,
-                        enabled = isBlurEnable(),
+                        enabled = !saving && isBlurEnable(),
                         onValueChange = {
                             viewModel.backgroundImageBlur.value = it
                             viewModel.update()
-                            hasUnsavedChanges = true
                         },
                     )
                 }
 
                 XhuSettingsGroup(title = { Text("格子文本模板") }) {
                     Preference(
-                        title = { Text("本周课程模板") },
+                        enabled = !saving,                        title = { Text("本周课程模板") },
                         summary = { Text(weekTitleTemplate.replace("\n", " ↵ ")) },
                         onClick = { titleTemplateDialog.show() },
                     )
@@ -420,7 +530,7 @@ fun CustomUiScreen() {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                     )
                     Preference(
-                        title = { Text("非本周课程模板") },
+                        enabled = !saving,                        title = { Text("非本周课程模板") },
                         summary = { Text(weekNotTitleTemplate.replace("\n", " ↵ ")) },
                         onClick = { notTitleTemplateDialog.show() },
                     )
@@ -444,7 +554,6 @@ fun CustomUiScreen() {
         onConfirm = { newValue ->
             viewModel.weekTitleTemplate.value = newValue
             viewModel.update()
-            hasUnsavedChanges = true
         },
     )
 
@@ -457,7 +566,6 @@ fun CustomUiScreen() {
         onConfirm = { newValue ->
             viewModel.weekNotTitleTemplate.value = newValue
             viewModel.update()
-            hasUnsavedChanges = true
         },
     )
 
@@ -466,11 +574,7 @@ fun CustomUiScreen() {
         title = "恢复默认界面配置",
         message = "确认将所有课表界面参数和模板重置为默认值吗？",
         confirmText = "恢复默认",
-        onConfirm = {
-            viewModel.reset()
-            hasUnsavedChanges = false
-            showToast("已恢复默认设置")
-        },
+        onConfirm = { persist(reset = true) },
     )
 
     XhuConfirmDialog(
@@ -480,15 +584,9 @@ fun CustomUiScreen() {
         confirmText = "保存并退出",
         dismissText = "直接放弃",
         onDismiss = {
-            hasUnsavedChanges = false
             navController.popBackStack()
         },
-        onConfirm = {
-            viewModel.save()
-            hasUnsavedChanges = false
-            showToast("设置已保存")
-            navController.popBackStack()
-        },
+        onConfirm = { persist(exitAfterSave = true) },
     )
 }
 

@@ -496,7 +496,8 @@ object AggregationLocalRepo : KoinComponent {
         withContext(Dispatchers.IO) {
             list.addAll(courseDao.queryRandomList(weekSize * 5))
         }
-        if (list.isEmpty()) {
+        val hasCachedCourses = list.isNotEmpty()
+        if (!hasCachedCourses) {
             list.add(
                 CourseEntity(
                     courseName = "西瓜课表",
@@ -526,7 +527,8 @@ object AggregationLocalRepo : KoinComponent {
             list.addAll(list)
         }
         val weekResultList = list.shuffled().take(weekSize)
-        val todayResultList = list.shuffled().take(todaySize)
+        // 今日预览由页面用实际课程卡绘制，并标注无缓存时的预览样例。
+        val todayResultList = if (hasCachedCourses) list.shuffled().take(todaySize) else emptyList()
         val mainUser = UserStore.mainUser()
         return weekResultList.map {
             WeekCourseView(

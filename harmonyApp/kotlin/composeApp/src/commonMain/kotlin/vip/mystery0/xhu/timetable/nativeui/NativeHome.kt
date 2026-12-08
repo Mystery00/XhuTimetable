@@ -67,6 +67,8 @@ suspend fun homeSnapshot(model: MainViewModel): JsonObject {
         put("textSize", config.weekTitleTextSize)
         put("cellOpacity", config.weekBackgroundAlpha)
         put("todayOpacity", config.todayBackgroundAlpha)
+        put("todayCourseStyle", config.todayCourseStyle.name)
+        put("showTodayWeekStrip", config.showTodayWeekStrip)
         put("today", JsonArray(model.todayCourse.value.mapIndexed { index, course ->
             displayItem(
                 id = index.toString(), title = course.courseName, subtitle = course.teacherName,

@@ -50,6 +50,7 @@ export function homeCourseStatus(value: string): string {
 @Component
 export struct HomeStatusBadge {
   @Prop status: string = '';
+  @Prop label: string = '';
   @StorageProp('harmonyDark') private dark: boolean = false;
 
   private foreground(): ResourceColor {
@@ -69,7 +70,7 @@ export struct HomeStatusBadge {
       if (homeCourseStatus(this.status) === '开课中') {
         Circle().width(6).height(6).fill(this.foreground())
       }
-      Text(homeCourseStatus(this.status)).fontSize(11).lineHeight(13.75).fontWeight(600)
+      Text(this.label || homeCourseStatus(this.status)).fontSize(11).lineHeight(13.75).fontWeight(600)
         .fontColor(this.foreground()).maxLines(1)
     }.padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(8).backgroundColor(this.statusContainerColor())
   }

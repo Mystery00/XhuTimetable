@@ -317,6 +317,7 @@ object NativeCore : KoinComponent {
             }
             "saveAppearance" -> {
                 NativeSettings.saveAppearance(params["values"] as? JsonObject ?: error("界面设置内容无效"))
+                mainModel?.reloadTodayAppearance()
                 reloadHome()
                 changed()
                 JsonNull

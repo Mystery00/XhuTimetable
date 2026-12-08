@@ -1,3 +1,4 @@
+import { ClassicTodayCard, ClassicTodayCourse, ClassicTodayThing, ClassicTodayRail, CLASSIC_MARKER_WIDTH } from './ClassicTodayCards';
 import { DisplayItem, HomeState, TodayWeekDay } from '../model/NativeModels';
 import { courseAccent, courseSoftContainer, createEmptyHomeState, emptyDisplayItem, NativeEmpty, ScheduleCard, withOpacity } from './AppComponents';
 import { HomeAccountBadge, HomeIcon } from './HomeWidgets';
@@ -169,44 +170,96 @@ export struct HomeToday {
       .accessibilityText('今日诗词，' + this.home.poem + '，查看完整诗词')
   }
 
+  @Builder
+  private holidayCard() {
+    Row({ space: 10 }) {
+      HomeIcon({ name: 'watermelon', iconSize: 20, tint: this.holidayAccent() })
+      Text(this.home.holiday).fontSize(14).lineHeight(18.48).fontWeight(600)
+        .fontColor(this.holidayAccent()).layoutWeight(1)
+    }.width('100%').padding({ left: 14, right: 14, top: 12, bottom: 12 }).borderRadius(16)
+      .backgroundColor(courseSoftContainer(this.home.holidayColor || $r('app.color.primary'), this.dark, this.home.todayOpacity))
+      .border({ width: 0.8, color: withOpacity(this.holidayAccent(), 0.35) })
+  }
+
+  @Builder
+  private classicPoem() {
+    ClassicTodayCard({ marker: $r('app.color.on_tertiary_container'), alpha: this.home.todayOpacity }) {
+      Column({ space: 2 }) {
+        Text(this.home.poem).fontSize(14).lineHeight(20).fontColor($r('app.color.text_primary'))
+          .textAlign(TextAlign.Center).width('100%')
+        if (this.home.poemDetails) {
+          Text('——' + this.home.poemDetails.author + '《' + this.home.poemDetails.title + '》')
+            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').textAlign(TextAlign.End)
+        }
+      }.width('100%').padding(8).onClick(this.onPoem)
+        .accessibilityText('今日诗词，' + this.home.poem + '，查看完整诗词')
+    }
+  }
+
+  @Builder
+  private classicHoliday() {
+    ClassicTodayCard({ marker: this.holidayAccent(), alpha: this.home.todayOpacity }) {
+      Row({ space: 8 }) {
+        HomeIcon({ name: 'watermelon', iconSize: 16, tint: this.holidayAccent() })
+        Text(this.home.holiday).fontSize(16).lineHeight(20).fontWeight(FontWeight.Bold)
+          .fontColor(this.holidayAccent()).layoutWeight(1)
+      }.width('100%').padding(8)
+    }
+  }
+
   build() {
     Refresh({ refreshing: $$this.refreshing }) {
-      Scroll() {
-        Column({ space: 12 }) {
-          if (this.home.weekDays?.length === 7) {
-            this.weekStrip()
-          }
-          if (this.home.holiday.length > 0) {
-            Row({ space: 10 }) {
-              HomeIcon({ name: 'watermelon', iconSize: 20, tint: this.holidayAccent() })
-              Text(this.home.holiday).fontSize(14).lineHeight(18.48).fontWeight(600)
-                .fontColor(this.holidayAccent()).layoutWeight(1)
-            }.width('100%').padding({ left: 14, right: 14, top: 12, bottom: 12 }).borderRadius(16)
-              .backgroundColor(courseSoftContainer(this.home.holidayColor || $r('app.color.primary'), this.dark, this.home.todayOpacity))
-              .border({ width: 0.8, color: withOpacity(this.holidayAccent(), 0.35) })
-          }
-          if (this.home.poem.length > 0) {
-            this.poemCard()
-          }
-          ForEach(this.home.things, (item: DisplayItem) => {
-            HomeTodayThing({ item: item, alpha: this.home.todayOpacity, multiAccount: this.home.multiAccount })
-          }, (item: DisplayItem, index: number) => item.id + ':' + index + ':' + JSON.stringify(item))
-          if (this.home.today.length > 0) {
-            ForEach(this.home.today, (item: DisplayItem) => {
-              ScheduleCard({ item: item, cardOpacity: this.home.todayOpacity, multiAccount: this.home.multiAccount,
-                showStatus: this.home.showStatus ?? true, onSelect: () => { this.onCourse([item]); } })
+      Stack({ alignContent: Alignment.TopStart }) {
+        if (this.home.todayCourseStyle === 'CLASSIC') {
+          ClassicTodayRail({ alpha: this.home.todayOpacity })
+        }
+        Scroll() {
+          Column({ space: this.home.todayCourseStyle === 'CLASSIC' ? 8 : 12 }) {
+            if (this.home.showTodayWeekStrip !== false && this.home.weekDays?.length === 7) {
+              Column() { this.weekStrip() }.width('100%')
+                .padding({ left: this.home.todayCourseStyle === 'CLASSIC' ? CLASSIC_MARKER_WIDTH : 0,
+                  right: this.home.todayCourseStyle === 'CLASSIC' ? 8 : 0 })
+            }
+            if (this.home.todayCourseStyle === 'CLASSIC') {
+              if (this.home.poem) { this.classicPoem() }
+              if (this.home.holiday) { this.classicHoliday() }
+            } else {
+              if (this.home.holiday) { this.holidayCard() }
+              if (this.home.poem) { this.poemCard() }
+            }
+            ForEach(this.home.things, (item: DisplayItem) => {
+              if (this.home.todayCourseStyle === 'CLASSIC') {
+                ClassicTodayThing({ item: item, alpha: this.home.todayOpacity, multiAccount: this.home.multiAccount })
+              } else {
+                HomeTodayThing({ item: item, alpha: this.home.todayOpacity, multiAccount: this.home.multiAccount })
+              }
             }, (item: DisplayItem, index: number) => item.id + ':' + index + ':' + JSON.stringify(item))
-          } else {
-            Column() {
-              NativeEmpty({ title: this.home.customDate ? '这一天没有课哦~' : '今天没有课哦~',
-                subtitle: '点击上方日期可查看本周其他天的课程安排', image: 'state_no_course_data.png',
-                action: '刷新课表', onAction: this.onRefresh })
-            }.width('100%').borderRadius(20).backgroundColor(withOpacity($r('app.color.card'), this.home.todayOpacity))
-              .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.35) })
-          }
-          Column() {}.height(12 + this.bottomInset)
-        }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 }).alignItems(HorizontalAlign.Start)
-      }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Off)
+            if (this.home.today.length > 0) {
+              ForEach(this.home.today, (item: DisplayItem) => {
+                if (this.home.todayCourseStyle === 'CLASSIC') {
+                  ClassicTodayCourse({ item: item, alpha: this.home.todayOpacity, multiAccount: this.home.multiAccount,
+                    showStatus: this.home.showStatus ?? true, onSelect: () => this.onCourse([item]) })
+                } else {
+                  ScheduleCard({ item: item, cardOpacity: this.home.todayOpacity, multiAccount: this.home.multiAccount,
+                    showStatus: this.home.showStatus ?? true, onSelect: () => this.onCourse([item]) })
+                }
+              }, (item: DisplayItem, index: number) => item.id + ':' + index + ':' + JSON.stringify(item))
+            } else {
+              Column() {
+                NativeEmpty({ title: this.home.customDate ? '这一天没有课哦~' : '今天没有课哦~',
+                  subtitle: this.home.showTodayWeekStrip === false ? '' : '点击上方日期可查看本周其他天的课程安排',
+                  image: 'state_no_course_data.png', action: '刷新课表', onAction: this.onRefresh })
+              }.borderRadius(20).backgroundColor(withOpacity($r('app.color.card'), this.home.todayOpacity))
+                .border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.35) })
+                .margin({ left: this.home.todayCourseStyle === 'CLASSIC' ? CLASSIC_MARKER_WIDTH : 0,
+                  right: this.home.todayCourseStyle === 'CLASSIC' ? 8 : 0 }).alignSelf(ItemAlign.Stretch)
+            }
+            Column() {}.height(12 + this.bottomInset)
+          }.width('100%').padding({ left: this.home.todayCourseStyle === 'CLASSIC' ? 0 : 16,
+            right: this.home.todayCourseStyle === 'CLASSIC' ? 0 : 16,
+            top: this.home.todayCourseStyle === 'CLASSIC' ? 4 : 12, bottom: 12 }).alignItems(HorizontalAlign.Start)
+        }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Off)
+      }.width('100%').height('100%')
     }.width('100%').height('100%').backgroundColor(Color.Transparent).onRefreshing(this.onRefresh)
   }
 }

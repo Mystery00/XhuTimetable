@@ -187,6 +187,8 @@ export interface HomeState {
   textSize: number;
   cellOpacity: number;
   todayOpacity: number;
+  todayCourseStyle?: 'TIMELINE' | 'CLASSIC';
+  showTodayWeekStrip?: boolean;
   today: DisplayItem[];
   things: DisplayItem[];
   classTimeSlots?: WeekTimeSlot[];

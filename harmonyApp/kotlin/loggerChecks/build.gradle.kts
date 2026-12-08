@@ -10,6 +10,7 @@ kotlin {
         kotlin.srcDir(rootProject.file("composeApp/src/commonMain/kotlin"))
         kotlin.srcDir(rootProject.file("../../composeApp/src/commonMain/kotlin"))
         kotlin.include("**/NativeReminderPlan.kt")
+        kotlin.include("**/model/CustomUi.kt")
         kotlin.include("**/TermStartSettingResult.kt", "**/DateTimeFormatUtil.kt")
         kotlin.include("**/NativeStartupState.kt")
         kotlin.include("**/EditorRecordCache.kt")

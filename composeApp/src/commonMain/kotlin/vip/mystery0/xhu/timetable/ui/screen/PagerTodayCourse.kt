@@ -91,6 +91,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import vip.mystery0.xhu.timetable.config.store.Formatter
 import vip.mystery0.xhu.timetable.config.trackEvent
 import vip.mystery0.xhu.timetable.model.CustomUi
+import vip.mystery0.xhu.timetable.model.TodayCourseStyle
 import vip.mystery0.xhu.timetable.model.response.Poems
 import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
 import vip.mystery0.xhu.timetable.ui.component.StateScreen
@@ -203,20 +204,23 @@ val todayCourseContent: TabContent = @Composable {
             }
         ) {
             val bottomInset = LocalMainBottomBarInset.current
+            val classic = customUi.todayCourseStyle == TodayCourseStyle.CLASSIC
+            val alpha = customUi.todayBackgroundAlpha
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (classic) Modifier.classicTodayRail(alpha) else Modifier),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
+                    start = if (classic) 0.dp else 16.dp,
+                    end = if (classic) 0.dp else 16.dp,
+                    top = if (classic) 4.dp else 12.dp,
                     bottom = 12.dp + bottomInset,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (classic) 8.dp else 12.dp),
             ) {
                 // 顶部 7 天周历选择条（固定高度，仅保留 7 个星期框，切换无抖动）
-                if (weekDays.isNotEmpty()) {
+                if (customUi.showTodayWeekStrip && weekDays.isNotEmpty()) {
                     item(key = "today_week_header") {
                         TodayWeekStripHeader(
+                            modifier = if (classic) Modifier.padding(start = 21.dp, end = 8.dp) else Modifier,
                             weekDays = weekDays,
                             alpha = customUi.todayBackgroundAlpha,
                             onSelectDate = { date -> viewModel.selectTodayDate(date) },
@@ -224,34 +228,34 @@ val todayCourseContent: TabContent = @Composable {
                     }
                 }
 
-                // 节假日横幅
-                holiday?.let { holidayItem ->
-                    item(key = "holiday_card") {
-                        DrawHoliday(
-                            customUi = customUi,
-                            holiday = holidayItem,
-                        )
+                if (classic) {
+                    poems?.let { value ->
+                        item(key = "poems_card") {
+                            ClassicPoemsCard(alpha, value) {
+                                trackEvent("点击今日诗词")
+                                openPoemsSheet.value = true
+                            }
+                        }
                     }
-                }
-
-                // 今日诗词卡片
-                poems?.let { value ->
-                    item(key = "poems_card") {
-                        DrawPoemsCard(
-                            customUi = customUi,
-                            openBottomSheet = openPoemsSheet,
-                            poems = value,
-                        )
+                    holiday?.let { value ->
+                        item(key = "holiday_card") { ClassicHolidayCard(alpha, value) }
+                    }
+                } else {
+                    holiday?.let { value ->
+                        item(key = "holiday_card") { DrawHoliday(customUi, value) }
+                    }
+                    poems?.let { value ->
+                        item(key = "poems_card") { DrawPoemsCard(customUi, openPoemsSheet, value) }
                     }
                 }
 
                 // 自定义事项与倒计时
                 items(todayThingList) { thing ->
-                    DrawThingCard(
-                        customUi = customUi,
-                        thing = thing,
-                        multiAccountMode = multiAccountMode,
-                    )
+                    if (classic) {
+                        ClassicThingCard(alpha, thing, multiAccountMode)
+                    } else {
+                        DrawThingCard(customUi, thing, multiAccountMode)
+                    }
                 }
 
                 // 当日课程时间轴列表
@@ -273,7 +277,9 @@ val todayCourseContent: TabContent = @Composable {
                 } else {
                     item(key = "no_course_hint") {
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (classic) Modifier.padding(start = 21.dp, end = 8.dp) else Modifier
+                            ),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = XhuColor.cardBackground.copy(alpha = customUi.todayBackgroundAlpha),
@@ -288,7 +294,7 @@ val todayCourseContent: TabContent = @Composable {
                                     .fillMaxWidth()
                                     .padding(vertical = 24.dp),
                                 title = if (isCustomDate) "这一天没有课哦~" else "今天没有课哦~",
-                                subtitle = "点击上方日期可查看本周其他天的课程安排",
+                                subtitle = if (customUi.showTodayWeekStrip) "点击上方日期可查看本周其他天的课程安排" else "",
                                 buttonText = "刷新课表",
                                 imageRes = painterResource(Res.drawable.state_no_course_data),
                                 onButtonClick = { viewModel.refreshCloudDataToState() },
@@ -323,6 +329,7 @@ private fun TodayWeekStripHeader(
     weekDays: List<TodayWeekDayItem>,
     alpha: Float,
     onSelectDate: (kotlinx.datetime.LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isDark = isDarkMode()
     val containerColor = MaterialTheme.colorScheme.surface.copy(
@@ -330,7 +337,7 @@ private fun TodayWeekStripHeader(
     )
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = containerColor,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
@@ -821,6 +828,10 @@ fun DrawCourseCard(
     showStatus: Boolean,
     onClick: (() -> Unit)? = null,
 ) {
+    if (customUi.todayCourseStyle == TodayCourseStyle.CLASSIC) {
+        ClassicCourseCard(customUi.todayBackgroundAlpha, course, multiAccountMode, showStatus, onClick)
+        return
+    }
     val isDark = isDarkMode()
     val accent = CourseColorHelper.accentText(course.color)
     val isFinished = showStatus && course.courseStatus == CourseStatus.AFTER
@@ -1075,7 +1086,7 @@ internal fun CourseSourceBadge(text: String) {
 }
 
 @Composable
-private fun AccountBadge(text: String) {
+internal fun AccountBadge(text: String) {
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1090,7 +1101,7 @@ private fun AccountBadge(text: String) {
 }
 
 @Composable
-private fun CourseStatusBadge(status: CourseStatus) {
+internal fun CourseStatusBadge(status: CourseStatus, label: String = status.title) {
     val (bg, fg) = when (status) {
         CourseStatus.BEFORE -> XhuColor.Status.beforeContainer() to XhuColor.Status.beforeContent()
         CourseStatus.IN -> XhuColor.Status.inContainer() to XhuColor.Status.inContent()
@@ -1114,7 +1125,7 @@ private fun CourseStatusBadge(status: CourseStatus) {
                 )
             }
             Text(
-                text = status.title,
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,

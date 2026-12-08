@@ -70,6 +70,7 @@ import kotlin.time.Clock
 class MainViewModel : ComposeViewModel() {
 
     private val courseLoadMutex = Mutex()
+    private val todayDateMutex = Mutex()
 
     val version = MutableStateFlow<ClientVersion?>(null)
 
@@ -222,7 +223,7 @@ class MainViewModel : ComposeViewModel() {
         _showStatus.value = getConfigStore { showStatus }
         _showTomorrowCourse.value =
             getConfigStore { showTomorrowCourseTime }?.let { LocalTime.now() > it } ?: false
-        _customUi.value = getConfigStore { customUi }
+        reloadTodayAppearance()
         val nowYear = getConfigStore { nowYear }
         val nowTerm = getConfigStore { nowTerm }
         _currentYearTermLabel.value = "${nowYear}-${nowYear + 1} 第${nowTerm}学期"
@@ -328,21 +329,8 @@ class MainViewModel : ComposeViewModel() {
                     //获取自定义颜色列表
                     val colorMap = CourseColorRepo.getRawCourseColorList()
                     withContext(Dispatchers.Default) {
-                        cachedTodayViewList = data.todayViewList
-                        cachedWeekViewList = data.weekViewList
-                        cachedTodayThingList = data.todayThingList
-                        cachedColorMap = colorMap
+                        updateTodayCache(data, colorMap)
                         updateClassTimeSlots(data.weekViewList)
-                        val targetDate = resolveTargetTodayDate()
-                        //加载今日列表的数据
-                        loadTodayCourseForDate(
-                            targetDate = targetDate,
-                            courseList = data.todayViewList,
-                            weekViewList = data.weekViewList,
-                            colorMap = colorMap,
-                        )
-                        //加载今日事项
-                        loadTodayThingForDate(targetDate, data.todayThingList)
                         //加载周列表的数据
                         loadCourseToTable(
                             currentWeek,
@@ -372,21 +360,8 @@ class MainViewModel : ComposeViewModel() {
                             forceLoadFromLocal = false
                         )
                         withContext(Dispatchers.Default) {
-                            cachedTodayViewList = cloudData.todayViewList
-                            cachedWeekViewList = cloudData.weekViewList
-                            cachedTodayThingList = cloudData.todayThingList
-                            cachedColorMap = colorMap
+                            updateTodayCache(cloudData, colorMap)
                             updateClassTimeSlots(cloudData.weekViewList)
-                            val targetDate = resolveTargetTodayDate()
-                            //加载今日列表的数据
-                            loadTodayCourseForDate(
-                                targetDate = targetDate,
-                                courseList = cloudData.todayViewList,
-                                weekViewList = cloudData.weekViewList,
-                                colorMap = colorMap,
-                            )
-                            //加载今日事项
-                            loadTodayThingForDate(targetDate, cloudData.todayThingList)
                             //加载周列表的数据
                             loadCourseToTable(
                                 currentWeek,
@@ -445,21 +420,8 @@ class MainViewModel : ComposeViewModel() {
                     //获取自定义颜色列表
                     val colorMap = CourseColorRepo.getRawCourseColorList()
                     withContext(Dispatchers.Default) {
-                        cachedTodayViewList = cloudData.todayViewList
-                        cachedWeekViewList = cloudData.weekViewList
-                        cachedTodayThingList = cloudData.todayThingList
-                        cachedColorMap = colorMap
+                        updateTodayCache(cloudData, colorMap)
                         updateClassTimeSlots(cloudData.weekViewList)
-                        val targetDate = resolveTargetTodayDate()
-                        //加载今日列表的数据
-                        loadTodayCourseForDate(
-                            targetDate = targetDate,
-                            courseList = cloudData.todayViewList,
-                            weekViewList = cloudData.weekViewList,
-                            colorMap = colorMap,
-                        )
-                        //加载今日事项
-                        loadTodayThingForDate(targetDate, cloudData.todayThingList)
                         //加载周列表的数据
                         loadCourseToTable(
                             currentWeek,
@@ -521,48 +483,49 @@ class MainViewModel : ComposeViewModel() {
         return if (showTomorrow) today.plus(1, DateTimeUnit.DAY) else today
     }
 
-    private suspend fun resolveTargetTodayDate(): LocalDate {
-        val defaultDate = resolveDefaultTodayDate()
-        return if (_isTodayDateCustomSelected.value) {
-            _selectedTodayDate.value
-        } else {
-            _selectedTodayDate.value = defaultDate
-            defaultDate
+    // 日期、标题与两类列表一起更新，迟到的刷新不能覆盖用户刚选择的日期。
+    private suspend fun updateTodayCache(data: AggregationView, colorMap: Map<String, Color>) {
+        todayDateMutex.withLock {
+            cachedTodayViewList = data.todayViewList
+            cachedWeekViewList = data.weekViewList
+            cachedTodayThingList = data.todayThingList
+            cachedColorMap = colorMap
+            val date = _selectedTodayDate.value.takeIf { _isTodayDateCustomSelected.value }
+            displayTodayDate(date)
+        }
+    }
+
+    private suspend fun displayTodayDate(requested: LocalDate?) {
+        val default = resolveDefaultTodayDate()
+        val selected = requested?.takeIf { _customUi.value.showTodayWeekStrip } ?: default
+        _selectedTodayDate.value = selected
+        _isTodayDateCustomSelected.value = selected != default
+        withContext(Dispatchers.Default) {
+            loadTodayCourseForDate(selected, cachedTodayViewList, cachedWeekViewList, cachedColorMap)
+            loadTodayThingForDate(selected, cachedTodayThingList)
+        }
+    }
+
+    suspend fun reloadTodayAppearance() {
+        todayDateMutex.withLock {
+            val appearance = getConfigStore { customUi }
+            if (!appearance.showTodayWeekStrip && _isTodayDateCustomSelected.value) {
+                displayTodayDate(null)
+            }
+            _customUi.value = appearance
         }
     }
 
     fun selectTodayDate(date: LocalDate) {
         viewModelScope.safeLaunch {
-            val defaultDate = resolveDefaultTodayDate()
-            _selectedTodayDate.value = date
-            _isTodayDateCustomSelected.value = date != defaultDate
-            withContext(Dispatchers.Default) {
-                loadTodayCourseForDate(
-                    targetDate = date,
-                    courseList = cachedTodayViewList,
-                    weekViewList = cachedWeekViewList,
-                    colorMap = cachedColorMap,
-                )
-                loadTodayThingForDate(date, cachedTodayThingList)
+            todayDateMutex.withLock {
+                if (_customUi.value.showTodayWeekStrip) displayTodayDate(date)
             }
         }
     }
 
     fun resetTodayDateToDefault() {
-        viewModelScope.safeLaunch {
-            val defaultDate = resolveDefaultTodayDate()
-            _selectedTodayDate.value = defaultDate
-            _isTodayDateCustomSelected.value = false
-            withContext(Dispatchers.Default) {
-                loadTodayCourseForDate(
-                    targetDate = defaultDate,
-                    courseList = cachedTodayViewList,
-                    weekViewList = cachedWeekViewList,
-                    colorMap = cachedColorMap,
-                )
-                loadTodayThingForDate(defaultDate, cachedTodayThingList)
-            }
-        }
+        viewModelScope.safeLaunch { todayDateMutex.withLock { displayTodayDate(null) } }
     }
 
     private fun updateClassTimeSlots(weekViewList: List<WeekCourseView>) {
