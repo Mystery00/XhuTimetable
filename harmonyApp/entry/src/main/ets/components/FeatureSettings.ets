@@ -1,6 +1,6 @@
 import { SelectOption, SettingItem, SettingsState } from '../model/NativeModels';
 import { NativeClient } from '../platform/NativeClient';
-import { FeatureKindRequest, FeatureSettingRequest, FeatureUrlRequest } from './FeatureContracts';
+import { FeatureKindRequest, FeatureSettingRequest, FeatureShareRequest, FeatureUrlRequest } from './FeatureContracts';
 import { FeatureChoiceDialog, FeatureError, FeatureTextDialog, featureError } from './FeatureControls';
 import { SettingDateDialog, SettingTimeDialog } from './DateTimeDialogs';
 import { ProfilePageHeader } from './ProfileUiControls';
@@ -68,6 +68,7 @@ export struct FeatureSettings {
   @State private failedTeamIcons: string[] = [];
   @State private loading: boolean = false;
   @State private busyKey: string = '';
+  @StorageProp('pushRegistrationRevision') @Watch('refreshPushId') private pushRegistrationRevision: number = 0;
   @State private switchRevision: number = 0;
   @State private error: string = '';
   private active: boolean = false;
@@ -105,6 +106,7 @@ export struct FeatureSettings {
 
   private async load(): Promise<void> {
     const current = ++this.epoch;
+    const pushRevision = this.pushRegistrationRevision;
     this.loading = true;
     this.error = '';
     const request: FeatureKindRequest = { kind: this.route };
@@ -114,7 +116,25 @@ export struct FeatureSettings {
     } catch (error) {
       if (this.active && current === this.epoch) this.error = featureError(error as Error);
     } finally {
-      if (this.active && current === this.epoch) this.loading = false;
+      if (this.active && current === this.epoch) {
+        this.loading = false;
+        if (pushRevision !== this.pushRegistrationRevision) this.refreshPushId();
+      }
+    }
+  }
+
+  private async refreshPushId(): Promise<void> {
+    if (!this.active || this.route !== 'settings' || this.loading) return;
+    const current = this.epoch;
+    const revision = this.pushRegistrationRevision;
+    try {
+      const request: FeatureKindRequest = { kind: 'settings' };
+      const result = JSON.parse(await this.client!.request('settings', request)) as SettingsState;
+      if (!this.active || current !== this.epoch || revision !== this.pushRegistrationRevision) return;
+      const pushId = result.items.find((item: SettingItem) => item.key === 'pushId');
+      if (pushId !== undefined) this.items = this.items.map((item: SettingItem) => item.key === 'pushId' ? pushId : item);
+    } catch (error) {
+      if (this.active && current === this.epoch && revision === this.pushRegistrationRevision) this.error = featureError(error as Error);
     }
   }
 
@@ -212,6 +232,20 @@ export struct FeatureSettings {
       return;
     }
     if (item.key === 'diagnostics') { this.runAction(item.key, 'reportLog'); return; }
+    if (item.key === 'pushId') {
+      if (!item.value) {
+        this.getUIContext().getPromptAction().showToast({ message: item.summary || '暂无推送注册 ID' });
+        this.refreshPushId();
+      } else {
+        const request: FeatureShareRequest = { text: item.value };
+        this.runAction(item.key, 'copyText', request, '已复制推送注册 ID');
+      }
+      return;
+    }
+    if (item.key === 'testPush') {
+      this.runAction(item.key, 'testPush', new Object(), '测试请求已发送，请等待服务端推送（1分钟后、10分钟后）');
+      return;
+    }
     if (item.key === 'copyDeviceId') {
       this.runAction(item.key, 'copyDeviceId', new Object(), '已复制设备 ID');
       return;

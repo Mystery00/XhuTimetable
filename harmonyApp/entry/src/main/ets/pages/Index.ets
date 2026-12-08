@@ -81,6 +81,7 @@ struct Index {
   @State @Watch('updateSystemBars') private splash: LaunchSplash | undefined = undefined;
   @State private error: string = '';
   @StorageProp('reminderHomeRequest') @Watch('openReminderHome') private reminderHomeRequest: number = 0;
+  @StorageLink('pushScoreRequest') @Watch('openPushScores') private pushScoreRequest: number = 0;
   @State private selectedTab: string = 'today';
   @State private routes: string[] = [];
   @StorageProp('harmonyDark') @Watch('onThemeConfigurationChanged') private dark: boolean = false;
@@ -391,6 +392,7 @@ struct Index {
       else {
         const splash = this.startupFlow.takeSplash();
         if (splash !== undefined) this.splash = splash;
+        this.openPushScores();
       }
       this.error = '';
       if (screen === 'content' && this.home.error.length > 0) {
@@ -510,10 +512,20 @@ struct Index {
   }
 
   private openReminderHome(): void {
+    this.pushScoreRequest = 0;
     this.hideKeyboard();
     this.finishCrop();
     this.routes = [];
     this.selectedTab = 'today';
+  }
+
+  private openPushScores(): void {
+    // 冷启动与登录期间保留点击意图，进入可展示成绩的页面后消费一次。
+    if (this.pushScoreRequest <= 0 || !this.isReady() || !this.app.privacy || !this.app.loggedIn) return;
+    this.pushScoreRequest = 0;
+    this.finishSplash();
+    this.finishCrop();
+    if (this.route() !== 'scores') this.navigate('scores');
   }
 
   private goBack(): void {

@@ -31,6 +31,10 @@ import vip.mystery0.xhu.timetable.module.HELP_URL
 import vip.mystery0.xhu.timetable.module.PRIVACY_URL
 import vip.mystery0.xhu.timetable.module.desc
 import vip.mystery0.xhu.timetable.platform.ArkTsBridge
+import vip.mystery0.xhu.timetable.push.harmonyPushManager
+import vip.mystery0.xhu.timetable.push.START_AUTO_SCORE_ERROR
+import vip.mystery0.xhu.timetable.push.TEST_PUSH_ERROR
+import vip.mystery0.xhu.timetable.push.pushJobErrorMessage
 import vip.mystery0.xhu.timetable.repository.JobRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.repository.UserRepo
@@ -143,6 +147,7 @@ object NativeCore : KoinComponent {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val response = try {
                 val timeout = when {
+                    request.action == "startAutoScore" || request.action == "testPush" -> Long.MAX_VALUE
                     request.action == "setSetting" && NativeSettings.requestsReminderPermission(
                         request.payload.text("key"), request.payload.text("value")) -> Long.MAX_VALUE
                     request.action == "pickBackground" || (request.action == "avatar" && request.payload.text("mode") == "pick") -> Long.MAX_VALUE
@@ -161,6 +166,8 @@ object NativeCore : KoinComponent {
                 throw cancelled
             } catch (error: Exception) {
                 val message = when (request.action) {
+                    "startAutoScore" -> pushJobErrorMessage(error, START_AUTO_SCORE_ERROR)
+                    "testPush" -> pushJobErrorMessage(error, TEST_PUSH_ERROR)
                     "autoScoreStatus" -> "获取成绩提醒状态失败，请刷新重试"
                     "stopAutoScore" -> "取消结果未确认，请刷新状态"
                     else -> error.desc().take(500)
@@ -274,6 +281,14 @@ object NativeCore : KoinComponent {
             }
             "cacheSchoolCalendar" -> JsonPrimitive(NativeSchoolCalendar.image(params.text("url")))
             "autoScoreStatus" -> nativeJson.encodeToJsonElement(JobRepo.fetchAutoScoreJobStatus())
+            "startAutoScore" -> startPushJob { user -> nativeJson.encodeToJsonElement(JobRepo.startAutoScoreJob(user)) }
+            "testPush" -> {
+                check(getConfigStore { debugMode }) { "请先启用开发者模式" }
+                startPushJob { user ->
+                    JobRepo.startClientTestJob(user)
+                    JsonNull
+                }
+            }
             "stopAutoScore" -> {
                 JobRepo.stopAutoScoreJob()
                 JsonNull
@@ -317,8 +332,12 @@ object NativeCore : KoinComponent {
                 if (key == "debugMode") return JsonNull
                 if (key == "revokePrivacy") {
                     stopRuntime()
-                    changed()
-                    NativeReminders.clearOutdated()
+                    try {
+                        harmonyPushManager.revoke()
+                    } finally {
+                        changed()
+                        NativeReminders.clearOutdated()
+                    }
                     return JsonNull
                 }
                 if (key in setOf("termStartDate", "resetTermStartDate")) scheduleReminderSync()
@@ -398,10 +417,41 @@ object NativeCore : KoinComponent {
         }
     }
 
+    internal fun initializePush() {
+        runtimeScope?.launch {
+            try {
+                harmonyPushManager.initialize()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Logger.w("Push initialization failed")
+            }
+        }
+    }
+
+    private suspend fun startPushJob(submit: suspend (User) -> JsonElement): JsonElement {
+        val runtime = checkNotNull(runtimeScope) { "请先阅读并同意隐私政策" }
+        val studentId = UserStore.getMainUser()?.studentId ?: error("请先登录账号")
+        // 权限弹窗可能长时间挂起。撤回隐私授权时取消整个提交过程，账号切换时提示重新操作。
+        return try {
+            runtime.async {
+                harmonyPushManager.withNotificationPermission {
+                    val user = UserStore.getMainUser()
+                    check(user != null && user.studentId == studentId) { "主账号已变更，请重新操作" }
+                    submit(user)
+                }
+            }.await()
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            error("隐私授权已变更，请重新操作")
+        }
+    }
+
     private fun startRuntime() {
         if (runtimeScope != null) return
         val runtime = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
         runtimeScope = runtime
+        initializePush()
         scheduleReminderSync()
         startCloudInit(runtime)
         initFeature()

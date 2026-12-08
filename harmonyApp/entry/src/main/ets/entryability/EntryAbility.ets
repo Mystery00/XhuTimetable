@@ -3,6 +3,7 @@ import { process } from '@kit.ArkTS';
 import nativeApi from 'libentry.so';
 import { recordArkCrash } from '../platform/DiagnosticFiles';
 import { window } from '@kit.ArkUI';
+import { pushService } from '../platform/PushService';
 
 export default class EntryAbility extends UIAbility {
   private errorObserver?: number;
@@ -15,7 +16,8 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  onCreate(): void {
+  onCreate(want: Want): void {
+    pushService.receiveWant(want, this.context);
     this.errorObserver = errorManager.on('error', {
       onUnhandledException: (message: string) => this.fatal(message),
       onException: (error: Error) => this.fatal(error.name + ': ' + error.message + '\n' + (error.stack ?? ''))
@@ -25,6 +27,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onNewWant(want: Want): void {
+    pushService.receiveWant(want, this.context);
     if (want.parameters?.['reminderHome'] === true) {
       AppStorage.setOrCreate('reminderHomeRequest', (AppStorage.get<number>('reminderHomeRequest') ?? 0) + 1);
     }

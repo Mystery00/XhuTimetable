@@ -1,6 +1,11 @@
 {
   "apiType": "stageMode",
   "buildOption": {
+    // 成绩提醒只使用推送注册 ID，不申请广告跟踪或 Wi-Fi 信息权限。
+    "removePermissions": [
+      { "name": "ohos.permission.APP_TRACKING_CONSENT" },
+      { "name": "ohos.permission.GET_WIFI_INFO" }
+    ],
     "externalNativeOptions": {
       "path": "./src/main/cpp/CMakeLists.txt",
       "cppFlags": ""

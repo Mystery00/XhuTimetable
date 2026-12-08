@@ -3,6 +3,7 @@
   "version": "1.7.2",
   "description": "西瓜课表鸿蒙宿主",
   "dependencies": {
+    "@jg/push": "1.5.1",
     "libentry.so": "file:./src/main/cpp/types/libentry"
   }
 }

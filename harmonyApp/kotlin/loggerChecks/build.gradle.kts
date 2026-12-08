@@ -14,6 +14,7 @@ kotlin {
         kotlin.include("**/NativeStartupState.kt")
         kotlin.include("**/EditorRecordCache.kt")
         kotlin.include("**/DeveloperSettingsAction.kt")
+        kotlin.include("**/PushManager.kt", "**/HarmonyPushManager.kt", "**/PushJobErrors.kt", "**/HarmonyDiagnosticWriter.kt")
         kotlin.include("**/FeedbackFrame.kt", "**/model/ws/*.kt", "**/JsonUtil.kt", "**/ComposeRuntimeCompat.kt", "**/FeedbackInstant.kt")
         kotlin.include("**/SchoolCalendarCacheKey.kt", "**/ManagedImages.kt", "**/SplashPolicy.kt", "**/DiagnosticLogPolicy.kt", "**/NativeProtocol.kt", "**/NativeScoreRows.kt", "**/NativeCalendarEvent.kt", "**/model/response/ScoreResponse.kt")
     }

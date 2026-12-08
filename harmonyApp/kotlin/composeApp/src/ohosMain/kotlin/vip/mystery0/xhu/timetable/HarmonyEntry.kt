@@ -13,6 +13,7 @@ import org.koin.core.context.startKoin
 import platform.ArkTS.ArkTS_Napi_NativeModule.napi_env
 import platform.ArkTS.ArkTS_Napi_NativeModule.napi_throw_error
 import platform.ArkTS.ArkTS_Napi_NativeModule.napi_value
+import vip.mystery0.xhu.timetable.config.logger.HarmonyDiagnosticWriter
 import vip.mystery0.xhu.timetable.module.moduleList
 import vip.mystery0.xhu.timetable.nativeui.NativeCore
 import vip.mystery0.xhu.timetable.nativeui.NativeRequest
@@ -36,6 +37,7 @@ fun initializeHarmony(env: napi_env, filesDir: napi_value, cacheDir: napi_value,
         }
         if (!applicationInitialized) {
             initLogger()
+            Logger.setLogWriters(*Logger.config.logWriterList.map(::HarmonyDiagnosticWriter).toTypedArray())
             setUnhandledExceptionHook { error ->
                 try {
                     fileLogWriter.writeCrashLogSync("CrashHandler", "Unhandled Kotlin exception", error)

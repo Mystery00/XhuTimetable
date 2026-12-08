@@ -23,6 +23,7 @@
       }
     ],
     "metadata": [
+      { "name": "client_id", "value": "6917622772334501773" },
       {
         "name": "ohos.arkui.UIMaterial.state",
         "value": "enable"
@@ -41,7 +42,8 @@
           {
             "entities": ["entity.system.home"],
             "actions": ["ohos.want.action.home"]
-          }
+          },
+          { "actions": ["vip.mystery0.xhu.timetable.hw.action.PUSH_SCORE"] }
         ]
       }
     ],

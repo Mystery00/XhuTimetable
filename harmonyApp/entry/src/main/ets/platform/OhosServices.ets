@@ -16,6 +16,7 @@ import { compressDiagnostics } from './DiagnosticFiles';
 import { encryptLoginPassword as encryptPassword } from './LoginEncryption';
 import { saveSnapshotAndRefreshAll } from '../widget/WidgetStore';
 import { ReminderService, requestReminderPermission } from './ReminderService';
+import { PushService } from './PushService';
 
 interface AppInfo {
   bundleName: string;
@@ -88,6 +89,7 @@ class FeedbackConnection {
 }
 
 export class OhosServices {
+  private push?: PushService;
   private reminders: ReminderService;
   private editor?: CropEditor;
   private picking = false;
@@ -105,10 +107,35 @@ export class OhosServices {
   private feedbackEvents: string[] = [];
   private feedbackEventKey: string = '';
 
-  constructor(context: common.UIAbilityContext, editor?: CropEditor) {
+  constructor(context: common.UIAbilityContext, editor?: CropEditor, push?: PushService) {
     this.context = context;
     this.reminders = new ReminderService(context);
     this.editor = editor;
+    this.push = push;
+  }
+
+  async initializePush(payload: string): Promise<string> {
+    if (!this.disposed) await this.push?.initialize(this.context);
+    return '';
+  }
+
+  async revokePush(payload: string): Promise<string> {
+    await this.push?.revoke(this.context);
+    return '';
+  }
+
+  async requestPushPermission(payload: string): Promise<string> {
+    if (this.disposed || !this.push) return 'NOT_DETERMINED';
+    return this.push.requestPermission(this.context);
+  }
+
+  async getPushRegistrationId(payload: string): Promise<string> {
+    return this.disposed ? '' : this.push?.registrationId() ?? '';
+  }
+
+  async refreshPushRegistrationId(payload: string): Promise<string> {
+    if (this.disposed || !this.push) return '';
+    return this.push.refresh(this.context);
   }
 
   async requestReminderPermission(payload: string): Promise<string> {

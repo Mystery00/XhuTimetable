@@ -18,6 +18,8 @@ import startupRuntimeTest from './StartupRuntime.test';
 import developerSettingsTest from './DeveloperSettings.test';
 import customEntryCacheTest from './CustomEntryCache.test';
 import profileShareTest from './ProfileShare.test';
+import pushServiceTest from './PushService.test';
+import scorePushTest from './ScorePush.test';
 
 export default function testsuite(): void {
   loginEncryptionTest();
@@ -40,4 +42,6 @@ export default function testsuite(): void {
   developerSettingsTest();
   customEntryCacheTest();
   profileShareTest();
+  pushServiceTest();
+  scorePushTest();
 }

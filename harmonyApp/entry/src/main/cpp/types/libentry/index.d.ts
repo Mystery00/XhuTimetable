@@ -1,4 +1,9 @@
 export interface PlatformServices {
+  initializePush(payload: string): Promise<string>;
+  revokePush(payload: string): Promise<string>;
+  requestPushPermission(payload: string): Promise<string>;
+  getPushRegistrationId(payload: string): Promise<string>;
+  refreshPushRegistrationId(payload: string): Promise<string>;
   requestHttp(requestJson: string): Promise<string>;
   cancelHttp(requestId: string): Promise<string>;
   encryptLoginPassword(requestJson: string): Promise<string>;

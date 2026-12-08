@@ -1,17 +1,13 @@
 package vip.mystery0.xhu.timetable.push
 
-actual val pushManager: PushManager = OhosPushManager
+import vip.mystery0.xhu.timetable.config.store.GlobalCacheStore
+import vip.mystery0.xhu.timetable.nativeui.NativeCore
+import vip.mystery0.xhu.timetable.platform.ArkTsBridge
 
-actual fun initPush() {
+internal val harmonyPushManager = HarmonyPushManager({ GlobalCacheStore.allowPrivacy }) { method ->
+    ArkTsBridge.call(method, "")
 }
 
-object OhosPushManager : PushManager {
-    override suspend fun initialize() {
-    }
+actual val pushManager: PushManager = harmonyPushManager
 
-    override suspend fun requestPermissionIfNeeded(): PushPermissionState = PushPermissionState.DENIED
-
-    override suspend fun registrationId(): String? = null
-
-    override suspend fun refreshRegistrationId(): String? = null
-}
+actual fun initPush() = NativeCore.initializePush()

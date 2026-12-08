@@ -12,7 +12,3 @@ interface PushManager {
     suspend fun registrationId(): String?
     suspend fun refreshRegistrationId(): String?
 }
-
-expect val pushManager: PushManager
-
-expect fun initPush()

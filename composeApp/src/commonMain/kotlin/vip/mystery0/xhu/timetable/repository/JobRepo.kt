@@ -7,6 +7,7 @@ import org.koin.core.component.inject
 import vip.mystery0.xhu.timetable.api.JobApi
 import vip.mystery0.xhu.timetable.api.UserApi
 import vip.mystery0.xhu.timetable.base.BaseDataRepo
+import vip.mystery0.xhu.timetable.config.store.User
 import vip.mystery0.xhu.timetable.config.store.UserStore.withAutoLoginOnce
 import vip.mystery0.xhu.timetable.model.request.AutoScoreStartRequest
 import vip.mystery0.xhu.timetable.model.request.ClientTestRequest
@@ -20,11 +21,10 @@ object JobRepo : BaseDataRepo {
     private val jobApi: JobApi by inject()
     private val userApi: UserApi by inject()
 
-    suspend fun startAutoScoreJob(): AutoScoreStartResponse {
-        val registrationId = pushManager.registrationId()
-            ?: pushManager.refreshRegistrationId()
-            ?: error("推送服务初始化失败，请稍后重试")
-        val user = mainUser()
+    suspend fun startAutoScoreJob(): AutoScoreStartResponse = startAutoScoreJob(mainUser())
+
+    internal suspend fun startAutoScoreJob(user: User): AutoScoreStartResponse {
+        val registrationId = requireRegistrationId()
         val resp = withContext(Dispatchers.IO) { userApi.publicKey() }
         val (encryptPassword, clientPublicKey) = withContext(Dispatchers.Default) {
             encryptLoginPassword(user.password, resp.publicKey, resp.nonce)
@@ -36,7 +36,7 @@ object JobRepo : BaseDataRepo {
             registrationId = registrationId,
             platform = platform().name,
         )
-        return mainUser().withAutoLoginOnce {
+        return user.withAutoLoginOnce {
             jobApi.startAutoScoreJob(it, request = request)
         }
     }
@@ -53,13 +53,17 @@ object JobRepo : BaseDataRepo {
         }
     }
 
-    suspend fun startClientTestJob() {
-        val registrationId = pushManager.registrationId()
-            ?: pushManager.refreshRegistrationId()
-            ?: error("推送服务初始化失败，请稍后重试")
-        val request = ClientTestRequest(registrationId = registrationId)
-        mainUser().withAutoLoginOnce {
+    suspend fun startClientTestJob() = startClientTestJob(mainUser())
+
+    internal suspend fun startClientTestJob(user: User) {
+        val request = ClientTestRequest(registrationId = requireRegistrationId())
+        user.withAutoLoginOnce {
             jobApi.startClientTestJob(it, request = request)
         }
     }
+
+    private suspend fun requireRegistrationId(): String =
+        pushManager.registrationId()?.takeIf { it.isNotBlank() }
+            ?: pushManager.refreshRegistrationId()?.takeIf { it.isNotBlank() }
+            ?: error("推送服务初始化失败，请稍后重试")
 }

@@ -13,6 +13,8 @@ interface AutoScoreStatus {
   lastCheckResult: string | null;
 }
 
+type ReminderConfirmation = 'none' | 'start' | 'stop';
+
 @CustomDialog
 export struct ScoreReminderDialog {
   controller?: CustomDialogController;
@@ -20,7 +22,7 @@ export struct ScoreReminderDialog {
   multipleAccounts: boolean = false;
   @State private status: AutoScoreStatus | null = null;
   @State private busy: boolean = false;
-  @State private confirming: boolean = false;
+  @State private confirmation: ReminderConfirmation = 'none';
   @State private error: string = '';
   private visible: boolean = false;
 
@@ -53,39 +55,46 @@ export struct ScoreReminderDialog {
     return this.dateLabel(chinaTime) + ' ' + chinaTime.slice(11, 13) + '时' + chinaTime.slice(14, 16) + '分';
   }
 
-  private async refresh(): Promise<void> {
+  private async refresh(actionError: string = ''): Promise<void> {
     if (!this.visible || this.busy) return;
     this.busy = true;
-    this.error = '';
+    this.error = actionError;
     try {
       const status = JSON.parse(await this.client!.request('autoScoreStatus')) as AutoScoreStatus;
       if (this.visible) this.status = status;
     } catch (error) {
       if (this.visible) {
         this.status = null;
-        this.error = featureError(error as Error);
+        const statusError = featureError(error as Error);
+        this.error = actionError ? actionError + '\n' + statusError : statusError;
       }
     } finally {
       if (this.visible) this.busy = false;
     }
   }
 
-  private async stop(): Promise<void> {
-    if (!this.visible || !this.confirming || this.busy || !this.isActive()) return;
+  private async confirm(): Promise<void> {
+    if (!this.visible || this.busy || this.status === null || this.confirmation === 'none') return;
+    const starting = this.confirmation === 'start';
+    if (starting === this.isActive()) return;
     this.busy = true;
+    this.error = '';
+    let actionError = '';
     try {
-      await this.client!.request('stopAutoScore');
+      await this.client!.request(starting ? 'startAutoScore' : 'stopAutoScore');
+      if (this.visible) {
+        this.getUIContext().getPromptAction().showToast({ message: starting ? '成绩变更提醒已开启' : '成绩变更提醒已取消' });
+      }
     } catch (error) {
-      if (this.visible) this.error = featureError(error as Error);
-      return;
+      actionError = featureError(error as Error);
     } finally {
       if (this.visible) {
         this.status = null;
-        this.confirming = false;
+        this.confirmation = 'none';
         this.busy = false;
       }
     }
-    await this.refresh();
+    await this.refresh(actionError);
   }
 
   @Builder
@@ -110,9 +119,12 @@ export struct ScoreReminderDialog {
           Button('取消订阅').height(40).padding({ left: 24, right: 24 }).fontSize(14)
             .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
             .border({ width: 1, color: $r('app.color.outline') }).enabled(!this.busy)
-            .onClick(() => { this.confirming = true; })
+            .id('score-reminder-stop').onClick(() => { this.confirmation = 'stop'; })
         } else {
-          Button('开启提醒').fontSize(14).enabled(false)
+          Button('开启提醒').height(40).padding({ left: 24, right: 24 }).fontSize(14)
+            .backgroundColor($r('app.color.primary')).fontColor($r('app.color.on_primary'))
+            .enabled(this.status !== null && !this.busy)
+            .id('score-reminder-start').onClick(() => { this.confirmation = 'start'; })
         }
       }.padding({ left: 14, right: 14, top: 10, bottom: 10 }).width('100%').borderRadius(14)
         .backgroundColor($r('app.color.container_lowest')).border({ width: 0.5, color: withOpacity($r('app.color.outline'), 0.45) })
@@ -125,13 +137,10 @@ export struct ScoreReminderDialog {
         }.width('100%')
       }
       if (this.status?.status === 'SUSPENDED') {
-        Text('自动查分已暂停，请检查账号状态。').fontSize(12).fontColor($r('app.color.danger')).width('100%')
-      }
-      if (!this.isActive()) {
-        Text('鸿蒙端尚未接入推送，暂不能开启提醒。').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        Text('自动查分已暂停，请检查账号状态后重新开启。').fontSize(12).fontColor($r('app.color.danger')).width('100%')
       }
       if (this.error.length > 0) {
-        Text(this.error).fontSize(12).fontColor($r('app.color.danger')).width('100%')
+        Text(this.error).fontSize(12).fontColor($r('app.color.danger')).width('100%').id('score-reminder-error')
       }
     }.width('100%')
   }
@@ -139,25 +148,30 @@ export struct ScoreReminderDialog {
   build() {
     Column() {
       Column({ space: 10 }) {
-        Stack() { FeatureIcon({ name: 'notifications-active', tint: this.confirming ? $r('app.color.danger') : $r('app.color.primary') }) }
+        Stack() { FeatureIcon({ name: 'notifications-active', tint: this.confirmation === 'stop' ? $r('app.color.danger') : $r('app.color.primary') }) }
           .width(28).height(28).accessibilityLevel('no')
-        Text(this.confirming ? '取消成绩变更提醒' : '成绩变更提醒').fontSize(24).lineHeight(32).fontWeight(600)
+        Text(this.confirmation === 'start' ? '开启成绩变更提醒' : this.confirmation === 'stop' ? '取消成绩变更提醒' : '成绩变更提醒')
+          .fontSize(24).lineHeight(32).fontWeight(600)
           .fontColor($r('app.color.text_primary'))
       }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 24, right: 24, top: 24, bottom: 12 })
-      if (this.confirming) {
-        Text('取消后，服务端将停止主账号当前的成绩查询订阅任务。').fontSize(14).fontColor($r('app.color.text_secondary'))
+      if (this.confirmation !== 'none') {
+        Text(this.confirmation === 'start' ? '开启后，服务端会在有效期内定时查询成绩。仅当成绩数据发生变化时发送通知，通知内容不包含具体成绩。你可以随时取消。' :
+          '取消后，服务端将停止当前成绩查询订阅任务。').fontSize(14).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ left: 20, right: 20, top: 8, bottom: 8 })
       } else {
         Scroll() { this.subscription() }.constraintSize({ maxHeight: 320 }).width('100%')
           .padding({ left: 20, right: 20, top: 8, bottom: 8 })
       }
       Row({ space: 8 }) {
-        if (this.confirming) {
+        if (this.confirmation !== 'none') {
           Blank()
-          Button('返回').height(40).fontSize(14).backgroundColor(Color.Transparent).fontColor($r('app.color.primary'))
-            .enabled(!this.busy).onClick(() => { this.confirming = false; })
-          Button(this.busy ? '取消中…' : '取消订阅').height(40).fontSize(14).backgroundColor($r('app.color.error_container'))
-            .fontColor($r('app.color.on_error_container')).enabled(!this.busy).onClick(() => this.stop())
+          Button(this.confirmation === 'start' ? '取消' : '返回').height(40).fontSize(14)
+            .backgroundColor(Color.Transparent).fontColor($r('app.color.primary'))
+            .enabled(!this.busy).id('score-reminder-back').onClick(() => { this.confirmation = 'none'; })
+          Button(this.confirmation === 'start' ? (this.busy ? '开启中…' : '确认开启') : (this.busy ? '取消中…' : '取消订阅'))
+            .height(40).fontSize(14).backgroundColor(this.confirmation === 'start' ? $r('app.color.primary') : $r('app.color.error_container'))
+            .fontColor(this.confirmation === 'start' ? $r('app.color.on_primary') : $r('app.color.on_error_container'))
+            .enabled(!this.busy).id('score-reminder-confirm').onClick(() => this.confirm())
         } else {
           Button(this.busy ? '刷新中…' : '刷新状态').height(40).fontSize(14).backgroundColor(Color.Transparent).fontColor($r('app.color.primary'))
             .enabled(!this.busy).onClick(() => this.refresh())

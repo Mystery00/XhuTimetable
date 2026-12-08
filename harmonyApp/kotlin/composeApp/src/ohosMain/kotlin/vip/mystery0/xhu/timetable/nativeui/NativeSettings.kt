@@ -25,6 +25,7 @@ import vip.mystery0.xhu.timetable.model.TermStartChangeAlert
 import vip.mystery0.xhu.timetable.module.HTTP_CLIENT_FILE
 import vip.mystery0.xhu.timetable.module.PRIVACY_URL
 import vip.mystery0.xhu.timetable.platform.ArkTsBridge
+import vip.mystery0.xhu.timetable.push.pushManager
 import vip.mystery0.xhu.timetable.repository.BackgroundRepo
 import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.repository.UserRepo
@@ -49,6 +50,13 @@ object NativeSettings : KoinComponent {
 
     suspend fun snapshot(kind: String): JsonObject {
         val firstYear = if (kind == "classSettings") UserStore.loggedUserList().minOfOrNull { it.info.xhuGrade } ?: 2019 else 0
+        val pushId = if (kind == "settings") try {
+            pushManager.registrationId().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        } else ""
         val items = getConfigStore {
             when (kind) {
                 "customUi" -> listOf(
@@ -120,7 +128,7 @@ object NativeSettings : KoinComponent {
                     setting("privacy", "隐私政策", "", "navigate", "", "关于与支持", icon = "ic_action_view", route = PRIVACY_URL),
                     setting("filing", "ICP 备案号", "", "navigate", "蜀ICP备19031621号-2A", "关于与支持", icon = "ic_admin_status", route = "https://beian.miit.gov.cn"),
                     setting("licenses", "开源依赖项说明", "", "navigate", "", "关于与支持", icon = "ic_notice", route = "about"),
-                    setting("pushId", "推送注册 ID", "", "action", "暂无", "关于与支持", icon = "ic_action_notify_course", enabled = false),
+                    setting("pushId", "推送注册 ID", pushId, "action", pushId.ifBlank { "暂未获取，请稍后重试" }, "关于与支持", icon = "ic_action_notify_course"),
                     setting("diagnostics", "上报诊断日志", "", "action", "向开发者分享运行日志以辅助排查问题", "关于与支持", icon = "ic_feedback"),
                 )
             }
@@ -145,6 +153,7 @@ object NativeSettings : KoinComponent {
                 setting("splashInfo", "启动页信息", "", "info", splashInfo, group),
                 setting("copyDeviceId", "设备 ID", "", "action", publicDeviceId(), group),
                 setting("featurePullTimes", "FeatureHub 最近拉取时间", "", "info", featureHistory, group),
+                setting("testPush", "推送测试", "", "action", "请求服务端发送测试推送", group),
                 setting("revokePrivacy", "撤销隐私授权", "", "action", "", group),
                 setting("testCrash", "测试崩溃", "", "action", "", group),
             )

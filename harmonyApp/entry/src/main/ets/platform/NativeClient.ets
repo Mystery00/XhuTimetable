@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import nativeApi from 'libentry.so';
 import { OhosServices } from './OhosServices';
+import { pushService } from './PushService';
 import { CropEditor } from './CropImage';
 
 interface AvatarMode { mode?: string; }
@@ -42,7 +43,8 @@ export class NativeRequests {
     }
     const id = Date.now().toString(36) + '-' + (++NativeRequests.nextId).toString(36);
     return new Promise<string>((resolve, reject) => {
-      const interactive = (action === 'setSetting' && awaitingPermission) || action === 'pickBackground' ||
+      const interactive = (action === 'setSetting' && awaitingPermission) || action === 'startAutoScore' ||
+        action === 'testPush' || action === 'pickBackground' ||
         (action === 'avatar' && (payload as AvatarMode).mode === 'pick');
       const timer = interactive ? -1 : setTimeout(() => {
         const pending = this.take(id);
@@ -131,7 +133,7 @@ export class NativeClient {
 
   constructor(context: common.UIAbilityContext, editor?: CropEditor) {
     this.context = context;
-    this.services = new OhosServices(context, editor);
+    this.services = new OhosServices(context, editor, pushService);
     this.requests = new NativeRequests((request: string) => {
       if (!nativeApi) {
         throw new Error('原生业务模块未加载');
