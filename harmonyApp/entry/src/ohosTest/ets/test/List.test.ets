@@ -16,6 +16,7 @@ import termStartSettingTest from './TermStartSetting.test';
 import startupFlowTest from './StartupFlow.test';
 import startupRuntimeTest from './StartupRuntime.test';
 import developerSettingsTest from './DeveloperSettings.test';
+import customEntryCacheTest from './CustomEntryCache.test';
 
 export default function testsuite(): void {
   loginEncryptionTest();
@@ -36,4 +37,5 @@ export default function testsuite(): void {
   startupFlowTest();
   startupRuntimeTest();
   developerSettingsTest();
+  customEntryCacheTest();
 }

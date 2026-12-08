@@ -104,6 +104,14 @@ object NativeQueries {
         val kind = params.text("kind")
         if (kind == "licenses") return licenses(page)
         if (kind == "sponsors") return sponsors()
+        if (kind == "customCourses") {
+            val result = NativeEditors.coursePage(params, index, PAGE_SIZE)
+            return listResult("自定义课程", result.items.map(::courseItem), page, result.hasNext)
+        }
+        if (kind == "customThings") {
+            val result = NativeEditors.thingPage(params, index, PAGE_SIZE)
+            return listResult("自定义事项", result.items.map(::thingItem), page, result.hasNext)
+        }
         val user = if (kind == "timetable") timetableMainUser() else selectedUser(params)
         val year = params.number("year", getConfigStore { nowYear })
         val term = params.number("term", getConfigStore { nowTerm })
@@ -215,14 +223,6 @@ object NativeQueries {
                     )
                 }, page, result.hasNext)
             }
-            "customCourses" -> {
-                val result = CustomCourseRepo.getCustomCoursePage(user, year, term, index, PAGE_SIZE)
-                listResult("自定义课程", result.items.map { courseItem(it) }, page, result.hasNext)
-            }
-            "customThings" -> {
-                val result = CustomThingRepo.getCustomThingPage(user, index, PAGE_SIZE)
-                listResult("自定义事项", result.items.map { thingItem(it) }, page, result.hasNext)
-            }
             "courseColors" -> listResult("自定义课程颜色", CourseColorRepo.getCourseColorList(params.text("keywords")).map { (name, color) ->
                 displayItem(id = name, title = name, color = color.data.nativeHex(), selected = color.custom)
             })
@@ -325,8 +325,11 @@ object NativeQueries {
         return JsonNull
     }
 
+    fun clearEditorCache() = NativeEditors.clearCache()
+
     fun dispose() {
         timetableCache = null
+        clearEditorCache()
     }
 
     private suspend fun sponsors(): JsonObject {

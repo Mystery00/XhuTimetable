@@ -124,7 +124,10 @@ object NativeCore : KoinComponent {
                         changed()
                     }
                     EventType.USER_LIST_CHANGED, EventType.CHANGE_MAIN_USER,
-                    EventType.MAIN_USER_LOGOUT -> changed()
+                    EventType.MAIN_USER_LOGOUT -> {
+                        NativeQueries.clearEditorCache()
+                        changed()
+                    }
                     EventType.UPDATE_NOTICE_CHECK -> profileModel?.checkUnReadNotice()
                     EventType.UPDATE_FEEDBACK_CHECK -> profileModel?.checkUnReadFeedback()
                     else -> Unit
@@ -187,6 +190,11 @@ object NativeCore : KoinComponent {
                 return JsonNull
             }
         }
+        val editorKind = when (action) {
+            "query", "editor", "save", "delete" -> params.text("kind")
+            else -> ""
+        }
+        val editorSession = NativeEditors.sessionFor(editorKind)
         check(getCacheStore { allowPrivacy }) { "请先阅读并同意隐私政策" }
         startRuntime()
         when (action) {
@@ -221,6 +229,9 @@ object NativeCore : KoinComponent {
             }
         }
         check(UserStore.isLogin()) { "请先登录账号" }
+        if (editorSession != null) {
+            check(editorSession === NativeEditors.sessionFor(editorKind)) { "账号或隐私状态已变更，请重新进入列表" }
+        }
         return when (action) {
             "home" -> homeSnapshot(home())
             "resumeHome" -> {
@@ -521,7 +532,12 @@ object NativeCore : KoinComponent {
             }
             else -> error("账号操作无效")
         }
-        if (operation == "refresh") scheduleReminderSync() else syncReminderOwner()
+        if (operation == "refresh") {
+            scheduleReminderSync()
+        } else {
+            NativeQueries.clearEditorCache()
+            syncReminderOwner()
+        }
         closeNativeFeedback()
         resetHome()
         if (UserStore.isLogin()) home().refreshCloudDataToState()
