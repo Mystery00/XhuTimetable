@@ -264,7 +264,7 @@ export struct HomeCourseSheet {
           ForEach(this.items, (item: DisplayItem) => {
             this.coursePage(item)
           }, (item: DisplayItem, index: number) => item.id + ':' + index + ':' + JSON.stringify(item))
-        }.index(this.selectedIndex).indicator(false).loop(false).duration(240).width('100%')
+        }.index(this.selectedIndex).indicator(false).loop(false).effectMode(EdgeEffect.None).duration(240).width('100%')
           .onChange((index: number) => {
             this.selectedIndex = index;
             this.chips.scrollToIndex(index, true, ScrollAlign.CENTER);

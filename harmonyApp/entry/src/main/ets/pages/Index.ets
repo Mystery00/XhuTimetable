@@ -1,3 +1,4 @@
+import { profileShareText } from '../model/ProfileShare';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { ColorMetrics, KeyboardAvoidMode, uiMaterial, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -571,7 +572,7 @@ struct Index {
         const request: FeatureUrlRequest = { url: menu.link };
         await this.client.request('openUrl', request);
       } else if (menu.action === 'share') {
-        const request: FeatureShareRequest = { text: '查课查成绩，我就用西瓜课表~ 下载链接：https://xgkb.mystery0.vip' };
+        const request: FeatureShareRequest = { text: profileShareText(Math.random()) };
         await this.client.request('share', request);
       } else {
         this.getUIContext().getPromptAction().showToast({ message: menu.hint || '当前版本暂不支持该功能，请更新到最新版本' });
