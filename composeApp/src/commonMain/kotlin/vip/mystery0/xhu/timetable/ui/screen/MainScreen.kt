@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,10 +97,8 @@ fun MainScreen() {
     val hasUnReadFeedback by profileViewModel.hasUnReadFeedback.collectAsState()
     val hasProfileBadge = hasUnReadNotice || hasUnReadFeedback
 
-    val tabs = if (enableCalendarView) {
-        Tab.entries
-    } else {
-        Tab.entries.filter { it != Tab.CALENDAR }
+    val tabs = remember(enableCalendarView) {
+        if (enableCalendarView) Tab.entries else Tab.entries.filter { it != Tab.CALENDAR }
     }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -120,13 +119,15 @@ fun MainScreen() {
     val hasBg = backgroundImage != Unit && currentTab.useBackgroundImage
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val hazeState = rememberHazeState()
-    val floatingBarItems = tabs.map { tab ->
-        MainBottomBarItem(
-            id = tab.name,
-            label = if (showTomorrowCourse) tab.otherLabel else tab.label,
-            icon = tab.icon,
-            showBadge = tab == Tab.PROFILE && hasProfileBadge,
-        )
+    val floatingBarItems = remember(tabs, showTomorrowCourse, hasProfileBadge) {
+        tabs.map { tab ->
+            MainBottomBarItem(
+                id = tab.name,
+                label = if (showTomorrowCourse) tab.otherLabel else tab.label,
+                icon = tab.icon,
+                showBadge = tab == Tab.PROFILE && hasProfileBadge,
+            )
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

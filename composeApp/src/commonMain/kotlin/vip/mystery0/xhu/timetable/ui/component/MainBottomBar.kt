@@ -1,7 +1,7 @@
 package vip.mystery0.xhu.timetable.ui.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
@@ -27,15 +29,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
@@ -130,8 +136,10 @@ internal fun FloatingBottomBarItemsRow(
     glassMode: Boolean,
     onSelect: (Int) -> Unit,
 ) {
+    if (items.isEmpty()) return
+    val clampedIndex = selectedIndex.coerceIn(items.indices)
     val isDark = isDarkMode()
-    val selectedBgTarget = if (glassMode) {
+    val selectedBackground = if (glassMode) {
         if (isDark) {
             Color.White.copy(alpha = 0.18f)
         } else {
@@ -146,81 +154,105 @@ internal fun FloatingBottomBarItemsRow(
         Color.Transparent
     }
 
-    Row(
+    val tabIds = remember(items) { items.map { it.id } }
+    val animatedIndex = key(tabIds) {
+        animateFloatAsState(
+            targetValue = clampedIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+            label = "floatingTabIndex",
+        )
+    }
+    val gap = 4.dp
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 6.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        items.forEachIndexed { index, item ->
-            val checked = index == selectedIndex
-            val itemContainerColor by animateColorAsState(
-                targetValue = if (checked) selectedBgTarget else Color.Transparent,
-                animationSpec = tween(durationMillis = 200),
-                label = "floatingTabPillBg",
-            )
-            val labelColor by animateColorAsState(
-                targetValue = if (checked) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = tween(durationMillis = 200),
-                label = "floatingTabLabelColor",
-            )
-            val interactionSource = remember { MutableInteractionSource() }
-
+        val density = LocalDensity.current
+        val gapPx = with(density) { gap.roundToPx() }
+        // 胶囊和点击区域使用同一整数像素槽宽，整行居中分摊取整余量。
+        val slotPx = ((constraints.maxWidth - gapPx * (items.size - 1)) / items.size).coerceAtLeast(0)
+        val slotWidth = with(density) { slotPx.toDp() }
+        val stepPx = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -(slotPx + gapPx) else slotPx + gapPx
+        Box {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .width(slotWidth)
                     .fillMaxHeight()
-                    .clip(FloatingCapsuleShape)
-                    .background(itemContainerColor)
+                    .graphicsLayer {
+                        translationX = stepPx * animatedIndex.value.coerceIn(0f, items.lastIndex.toFloat())
+                    }
+                    .background(selectedBackground, FloatingCapsuleShape)
                     .then(
-                        if (checked && glassMode) {
+                        if (glassMode) {
                             Modifier.border(0.75.dp, selectedBorderColor, FloatingCapsuleShape)
                         } else {
                             Modifier
                         }
-                    )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Tab,
-                        onClick = { onSelect(index) },
                     ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    BadgedBox(
-                        badge = {
-                            if (item.showBadge) {
-                                Badge(containerColor = MaterialTheme.colorScheme.error)
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = stateOf(checked = checked, pair = item.icon),
-                            tint = Color.Unspecified,
-                            modifier = Modifier.size(22.dp),
-                            contentDescription = item.label,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                items.forEachIndexed { index, item ->
+                    key(item.id) {
+                        FloatingBottomBarItem(
+                            item = item,
+                            checked = index == clampedIndex,
+                            modifier = Modifier.width(slotWidth).fillMaxHeight(),
+                            onClick = { onSelect(index) },
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.label,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomBarItem(
+    item: MainBottomBarItem,
+    checked: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(FloatingCapsuleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            BadgedBox(
+                badge = {
+                    if (item.showBadge) {
+                        Badge(containerColor = MaterialTheme.colorScheme.error)
+                    }
+                },
+            ) {
+                Icon(
+                    painter = stateOf(checked = checked, pair = item.icon),
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(22.dp),
+                    contentDescription = item.label,
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = item.label,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }

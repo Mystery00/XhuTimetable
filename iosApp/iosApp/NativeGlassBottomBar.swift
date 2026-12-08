@@ -51,7 +51,11 @@ final class NativeGlassBottomBarFactory: NSObject, IosNativeGlassBottomBarFactor
 @available(iOS 26.0, *)
 private final class Ios26LiquidGlassTabBarView: UIView {
     private let effectView: UIVisualEffectView
+    private let indicatorPillView = UIView()
     private let stackView = UIStackView()
+    private var selectedIndex = 0
+    private var positionedIndex: Int?
+    private var positionedTrack: CGRect = .null
     private var itemButtons: [Ios26GlassTabButton] = []
     private var onSelectHandler: ((Int) -> Void)?
     private var lastSignature: String = ""
@@ -66,6 +70,10 @@ private final class Ios26LiquidGlassTabBarView: UIView {
         effectView.translatesAutoresizingMaskIntoConstraints = false
         effectView.cornerConfiguration = .capsule()
         addSubview(effectView)
+
+        indicatorPillView.isUserInteractionEnabled = false
+        indicatorPillView.cornerConfiguration = .capsule()
+        effectView.contentView.addSubview(indicatorPillView)
 
         stackView.axis = .horizontal
         stackView.distribution = .fillEqually
@@ -91,6 +99,37 @@ private final class Ios26LiquidGlassTabBarView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        effectView.layoutIfNeeded()
+        stackView.layoutIfNeeded()
+        guard itemButtons.indices.contains(selectedIndex), !stackView.bounds.isEmpty else {
+            indicatorPillView.isHidden = true
+            positionedIndex = nil
+            return
+        }
+
+        let content = effectView.contentView
+        let button = itemButtons[selectedIndex]
+        let target = button.convert(button.bounds, to: content)
+        let track = stackView.convert(stackView.bounds, to: content)
+        let animate = positionedIndex != nil && positionedIndex != selectedIndex &&
+            positionedTrack == track && window != nil && !UIAccessibility.isReduceMotionEnabled
+        let snap = positionedIndex == nil || positionedTrack != track
+        positionedIndex = selectedIndex
+        positionedTrack = track
+        indicatorPillView.isHidden = false
+        if animate {
+            UIView.animate(withDuration: 0.28, delay: 0,
+                           usingSpringWithDamping: 0.86, initialSpringVelocity: 0.4,
+                           options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: { self.indicatorPillView.frame = target })
+        } else if snap || indicatorPillView.frame != target {
+            indicatorPillView.layer.removeAllAnimations()
+            UIView.performWithoutAnimation { self.indicatorPillView.frame = target }
+        }
+    }
+
     func configure(
         items: [IosGlassTabItem],
         selectedIndex: Int,
@@ -103,6 +142,7 @@ private final class Ios26LiquidGlassTabBarView: UIView {
 
         let signature = items.map { $0.id }.joined(separator: ",")
         if signature != lastSignature {
+            positionedIndex = nil
             lastSignature = signature
             itemButtons.forEach {
                 stackView.removeArrangedSubview($0)
@@ -117,10 +157,14 @@ private final class Ios26LiquidGlassTabBarView: UIView {
             }
         }
 
+        self.selectedIndex = min(max(0, selectedIndex), max(0, itemButtons.count - 1))
+        indicatorPillView.backgroundColor = isDark ? UIColor.white.withAlphaComponent(0.18) : primaryColor.withAlphaComponent(0.14)
+        setNeedsLayout()
+
         for (idx, item) in items.enumerated() where idx < itemButtons.count {
             itemButtons[idx].update(
                 label: item.label,
-                selected: idx == selectedIndex,
+                selected: idx == self.selectedIndex,
                 showBadge: item.showBadge,
                 isDark: isDark,
                 primaryColor: primaryColor
@@ -135,7 +179,6 @@ private final class Ios26GlassTabButton: UIControl {
     private let index: Int
     private let onTap: (Int) -> Void
 
-    private let pillView = UIView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private let badgeDot = UIView()
@@ -146,11 +189,6 @@ private final class Ios26GlassTabButton: UIControl {
         self.onTap = onTap
         super.init(frame: .zero)
         backgroundColor = .clear
-
-        pillView.isUserInteractionEnabled = false
-        pillView.translatesAutoresizingMaskIntoConstraints = false
-        pillView.cornerConfiguration = .capsule()
-        addSubview(pillView)
 
         iconView.contentMode = .scaleAspectFit
         iconView.isUserInteractionEnabled = false
@@ -177,11 +215,6 @@ private final class Ios26GlassTabButton: UIControl {
         addSubview(badgeDot)
 
         NSLayoutConstraint.activate([
-            pillView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            pillView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            pillView.topAnchor.constraint(equalTo: topAnchor),
-            pillView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
             iconView.widthAnchor.constraint(equalToConstant: 21),
             iconView.heightAnchor.constraint(equalToConstant: 21),
 
@@ -218,16 +251,6 @@ private final class Ios26GlassTabButton: UIControl {
         let tint = selected ? primaryColor : inactiveColor
         iconView.tintColor = tint
         titleLabel.textColor = tint
-
-        let targetBg: UIColor
-        if selected {
-            targetBg = isDark ? UIColor.white.withAlphaComponent(0.18) : primaryColor.withAlphaComponent(0.14)
-        } else {
-            targetBg = .clear
-        }
-        UIView.animate(withDuration: 0.2) {
-            self.pillView.backgroundColor = targetBg
-        }
     }
 
     private func symbolNameFor(tabId: String, selected: Bool) -> String {

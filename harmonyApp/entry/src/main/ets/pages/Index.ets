@@ -82,6 +82,7 @@ struct Index {
   @State private error: string = '';
   @StorageProp('reminderHomeRequest') @Watch('openReminderHome') private reminderHomeRequest: number = 0;
   @StorageLink('pushScoreRequest') @Watch('openPushScores') private pushScoreRequest: number = 0;
+  @State private floatingTrackWidth: number = 0;
   @State private selectedTab: string = 'today';
   @State private routes: string[] = [];
   @StorageProp('harmonyDark') @Watch('onThemeConfigurationChanged') private dark: boolean = false;
@@ -684,7 +685,7 @@ struct Index {
   }
 
   @Builder
-  private floatingTabItems(glassMode: boolean) {
+  private floatingTabItems() {
     ForEach(this.tabs(), (tab: MainTab) => {
       Column({ space: 2 }) {
         Stack({ alignContent: Alignment.TopEnd }) {
@@ -699,14 +700,6 @@ struct Index {
           .fontColor(this.selectedTab === tab.id ? $r('app.color.primary') : $r('app.color.text_secondary'))
           .maxLines(1)
       }.layoutWeight(1).height('100%').borderRadius(27).justifyContent(FlexAlign.Center)
-        .backgroundColor(this.selectedTab === tab.id ? (glassMode ?
-          (this.dark ? withOpacity(Color.White, 0.18) : withOpacity($r('app.color.secondary_container'), 0.65)) :
-          withOpacity($r('app.color.secondary_container'), this.dark ? 0.85 : 0.92)) : Color.Transparent)
-        .border({
-          width: this.selectedTab === tab.id && glassMode ? 0.75 : 0,
-          color: withOpacity(Color.White, this.dark ? 0.22 : 0.55)
-        })
-        .animation({ duration: 200, curve: Curve.FastOutSlowIn })
         .id('main-tab-' + tab.id)
         .onClick(() => { this.selectedTab = tab.id; }).accessibilityGroup(true)
         .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
@@ -733,11 +726,31 @@ struct Index {
       .accessibilityText(tab.label + (tab.id === 'profile' && this.hasProfileUnread() ? '，有未读消息' : '') + (this.selectedTab === tab.id ? '，已选中' : ''))
   }
 
+  private floatingSlotWidth(count: number): number {
+    return Math.max(0, (this.floatingTrackWidth - 4 * (count - 1)) / count);
+  }
+
   @Builder
   private floatingBottomBar() {
     Row() {
-      Row({ space: 4 }) {
-        this.floatingTabItems(false)
+      Stack({ alignContent: Alignment.Start }) {
+        Stack({ alignContent: Alignment.Start }) {
+          if (this.floatingTrackWidth > 0) {
+            // 槽数变化时重建指示器，直接定位到新槽位；同一布局内只移动这一个胶囊。
+            ForEach([this.tabs().length], (count: number) => {
+              Blank().width(this.floatingSlotWidth(count)).height('100%').borderRadius(27)
+                .backgroundColor(withOpacity($r('app.color.secondary_container'), this.dark ? 0.85 : 0.92))
+                .translate({ x: this.selectedTabIndex() * (this.floatingSlotWidth(count) + 4) })
+                .animation({ duration: 280, curve: Curve.EaseOut })
+                .accessibilityLevel('no').hitTestBehavior(HitTestMode.None)
+            }, (count: number) => count.toString())
+          }
+          Row({ space: 4 }) {
+            this.floatingTabItems()
+          }.width('100%').height('100%')
+        }.width('100%').height('100%')
+          .onAreaChange((_old: Area, area: Area) => { this.floatingTrackWidth = Number(area.width); })
+          .onDisAppear(() => { this.floatingTrackWidth = 0; })
       }.width('100%').constraintSize({ maxWidth: 360 }).height(64)
         .padding({ left: 6, right: 6, top: 5, bottom: 5 })
         .borderRadius(32).clip(true)
