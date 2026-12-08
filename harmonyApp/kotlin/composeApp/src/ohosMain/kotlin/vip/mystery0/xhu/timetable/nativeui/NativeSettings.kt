@@ -34,6 +34,7 @@ import vip.mystery0.xhu.timetable.ui.theme.coerceSupported
 import vip.mystery0.xhu.timetable.ui.theme.isSupportedOnCurrentPlatform
 import vip.mystery0.xhu.timetable.ui.theme.supportedBottomBarStyles
 import vip.mystery0.xhu.timetable.utils.MIN
+import vip.mystery0.xhu.timetable.utils.atStartWeek
 import vip.mystery0.xhu.timetable.utils.dateFormatter
 import vip.mystery0.xhu.timetable.utils.now
 import vip.mystery0.xhu.timetable.utils.timeFormatter
@@ -138,8 +139,15 @@ object NativeSettings : KoinComponent {
         return buildJsonObject { put("items", JsonArray(items)) }
     }
 
-    suspend fun set(key: String, value: String) {
+    suspend fun set(key: String, value: String): JsonElement {
         when (key) {
+            "termStartDate" -> {
+                val selected = LocalDate.parse(value)
+                val monday = selected.atStartWeek()
+                setConfigStore { customTermStartDate = Customisable.custom(monday) }
+                StartRepo.pendingTermStartChangeAlert = null
+                return termStartSettingResult(selected, monday)
+            }
             "notifyCourse", "notifyExam", "notifyTime" -> {
                 if (requestsReminderPermission(key, value)) {
                     check(ArkTsBridge.call("requestReminderPermission", "") == "true") {
@@ -157,23 +165,23 @@ object NativeSettings : KoinComponent {
                         saveReminderSetting(ConfigStore::notifyTime, time)
                     }
                 }
-                return
+                return JsonNull
             }
-            "backgroundImage" -> { setBackground(value); return }
+            "backgroundImage" -> { setBackground(value); return JsonNull }
             "campus" -> {
                 require(value.isNotBlank()) { "请选择校区" }
                 UserStore.mainUser().withAutoLoginOnce { UserRepo.updateUserCampus(it, value) }
-                return
+                return JsonNull
             }
             "revokePrivacy" -> {
                 check(getConfigStore { debugMode }) { "请先启用开发者模式" }
                 setCacheStore { allowPrivacy = false }
-                return
+                return JsonNull
             }
             "resetBackground" -> {
                 setCacheStore { hideSplashBefore = LocalDate.MIN }
                 NativeImageFiles.setBackground(null)
-                return
+                return JsonNull
             }
             "disablePoems", "showPoemsTranslate", "resetPoemsToken" -> {
                 withContext(Dispatchers.IO) {
@@ -183,7 +191,7 @@ object NativeSettings : KoinComponent {
                         else -> PoemsStore.token = null
                     }
                 }
-                return
+                return JsonNull
             }
         }
         setConfigStore {
@@ -220,7 +228,6 @@ object NativeSettings : KoinComponent {
                         customNowTerm = Customisable.custom(term)
                     }
                 }
-                "termStartDate" -> { customTermStartDate = Customisable.custom(LocalDate.parse(value)); StartRepo.pendingTermStartChangeAlert = null }
                 "resetTermStartDate" -> { customTermStartDate = Customisable.clearCustom(LocalDate.MIN); StartRepo.pendingTermStartChangeAlert = null }
                 "todayTemplate" -> customAccountTitle = customAccountTitle.copy(todayTemplate = value)
                 "weekTemplate" -> customAccountTitle = customAccountTitle.copy(weekTemplate = value)
@@ -241,6 +248,7 @@ object NativeSettings : KoinComponent {
             Theme.nightMode.value = getConfigStore { nightMode }
             ArkTsBridge.call("setColorMode", getConfigStore { nightMode.name })
         }
+        return JsonNull
     }
 
     suspend fun requestsReminderPermission(key: String, value: String): Boolean = when (key) {

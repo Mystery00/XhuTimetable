@@ -29,12 +29,28 @@ export interface TermAlert {
   oldDate: string;
   newDate: string;
   customDate: string;
-  message: string;
+  serverChangeDescription: string;
+  customDiffDescription: string;
 }
 
-export interface BootstrapState {
+export interface LaunchSplash {
+  path: string;
+  seconds: number;
+  background: string;
+  link: string;
+}
+
+export interface StartupSnapshot {
+  startupPhase: string;
+  startupError?: string;
+  startupRetrying?: boolean;
+  splash?: LaunchSplash;
   privacy: boolean;
   loggedIn: boolean;
+  termAlert?: TermAlert;
+}
+
+export interface BootstrapState extends StartupSnapshot {
   version: string;
   nightMode: string;
   loginLabel: string;
@@ -43,7 +59,6 @@ export interface BootstrapState {
   avatar: string;
   customAvatar?: string;
   users: UserSummary[];
-  termAlert?: TermAlert;
   menuGroups?: ProfileMenu[][];
   multiAccount?: boolean;
   todayAccountTemplate?: string;

@@ -2,18 +2,18 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { ColorMetrics, KeyboardAvoidMode, uiMaterial, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
-import { BootstrapState, HomeState, ProfileMenu } from '../model/NativeModels';
+import { BootstrapState, HomeState, ProfileMenu, TermAlert } from '../model/NativeModels';
+import { StartupFlow, StartupScreen } from '../model/StartupFlow';
 import { NativeClient } from '../platform/NativeClient';
 import { HomeContent, emptyHomeState } from '../components/HomeContent';
 import { HomeWeekTitle } from '../components/HomeWeek';
 import { LoginContent } from '../components/LoginContent';
 import { DynamicSplash, LaunchSplash } from '../components/DynamicSplash';
-import { StartupContent } from '../components/StartupContent';
+import { StartupContent, StartupFailureContent, StartupTermDialog } from '../components/StartupContent';
 import { ProfileContent } from '../components/ProfileContent';
-import { NativeEmpty, localImage, withOpacity } from '../components/AppComponents';
+import { localImage, withOpacity } from '../components/AppComponents';
 import { HomeIcon } from '../components/HomeWidgets';
 import { FeaturePage } from '../components/FeaturePage';
-import { dialogWidth } from '../components/DialogLayout';
 import { FeatureUrlRequest, FeatureShareRequest } from '../components/FeatureContracts';
 import { CropPreview } from '../platform/CropImage';
 import { CropBox } from '../platform/CropGeometry';
@@ -25,6 +25,9 @@ interface PrivacyDecisionRequest {
 
 interface TermStartDecisionRequest {
   sync: boolean;
+  oldDate: string;
+  newDate: string;
+  customDate: string;
 }
 
 interface TodayDateRequest {
@@ -46,23 +49,11 @@ interface MainTab {
   selectedIcon: string;
 }
 
-interface TermStartAlert {
-  oldDate: string;
-  newDate: string;
-  customDate: string;
-  message: string;
-}
-
 interface StartupRequest { coldStart: boolean; }
 interface SplashFileRequest { name: string; }
 
-interface ApplicationState extends BootstrapState {
-  splash?: LaunchSplash;
-  termAlert?: TermStartAlert;
-}
-
-function initialBootstrap(): ApplicationState {
-  return { privacy: false, loggedIn: false, version: '', nightMode: 'AUTO', loginLabel: '', helpUrl: '',
+function initialBootstrap(): BootstrapState {
+  return { startupPhase: 'loading', privacy: false, loggedIn: false, version: '', nightMode: 'AUTO', loginLabel: '', helpUrl: '',
     privacyUrl: '', avatar: '', users: [] };
 }
 
@@ -79,26 +70,24 @@ struct Index {
   @State private crop: CropPreview | undefined = undefined;
   private cropDone?: (box?: CropBox) => void;
   private hostWindow: window.Window | undefined = undefined;
-  @State private app: ApplicationState = initialBootstrap();
+  @State private app: BootstrapState = initialBootstrap();
   @State private home: HomeState = emptyHomeState();
-  @State private ready: boolean = false;
-  private coldStart: boolean = true;
-  private pendingSplash: LaunchSplash | undefined = undefined;
+  private startupFlow: StartupFlow = new StartupFlow();
+  @State private startupScreen: StartupScreen = 'loading';
+  @State private startupBusy: boolean = false;
+  @State private startupReadFailed: boolean = false;
+  @State private startupActionError: string = '';
   @State @Watch('updateSystemBars') private splash: LaunchSplash | undefined = undefined;
-  @State private starting: boolean = true;
   @State private error: string = '';
   @StorageProp('reminderHomeRequest') @Watch('openReminderHome') private reminderHomeRequest: number = 0;
   @State private selectedTab: string = 'today';
   @State private routes: string[] = [];
-  @State private acceptingPrivacy: boolean = false;
   @StorageProp('harmonyDark') @Watch('onThemeConfigurationChanged') private dark: boolean = false;
   private disposed: boolean = false;
   private reloading: boolean = false;
   private reloadAgain: boolean = false;
   private reloadTimer: number = -1;
   private generation: number = 0;
-  private termDialogOpen: boolean = false;
-  private termDecisionKey: string = '';
   private appliedNightMode: string = '';
   private appliedBarColor: string = '';
   private featureBackHandler: (() => boolean) | undefined = undefined;
@@ -124,7 +113,11 @@ struct Index {
   }
 
   private showingLogin(): boolean {
-    return this.ready && this.app.privacy && (!this.app.loggedIn || this.route() === 'addAccount');
+    return this.isReady() && this.app.privacy && (!this.app.loggedIn || this.route() === 'addAccount');
+  }
+
+  private isReady(): boolean {
+    return this.startupScreen === 'content';
   }
 
   private statusBackground(): ResourceColor {
@@ -132,7 +125,7 @@ struct Index {
   }
 
   private featureNavigationInset(): number {
-    if (!this.ready || !this.app.privacy || !this.app.loggedIn) return 0;
+    if (!this.isReady() || !this.app.privacy || !this.app.loggedIn) return 0;
     return ['settings', 'classSettings', 'about', 'accounts', 'courseColors', 'customUi', 'backgrounds', 'expScores', 'sponsors', 'exportCalendar']
       .includes(this.route()) ? this.systemBottom : 0;
   }
@@ -161,7 +154,7 @@ struct Index {
   }
 
   private isFloatingMainBottomBar(): boolean {
-    return this.ready && this.app.privacy && this.app.loggedIn && this.routes.length === 0 &&
+    return this.isReady() && this.app.privacy && this.app.loggedIn && this.routes.length === 0 &&
       this.effectiveBottomBarStyle() !== 'CLASSIC';
   }
 
@@ -185,7 +178,7 @@ struct Index {
   }
 
   private navigationBackground(): ResourceColor {
-    if (!this.app.loggedIn || this.routes.length > 0) return $r('app.color.background');
+    if (!this.isReady() || !this.app.loggedIn || this.routes.length > 0) return $r('app.color.background');
     return this.hasMainBackground() ? withOpacity($r('app.color.container'), this.dark ? 0.88 : 0.92) : $r('app.color.container');
   }
 
@@ -241,9 +234,9 @@ struct Index {
   onPageShow(): void {
     this.appliedBarColor = '';
     this.updateSystemBars();
-    if (this.ready && this.app.loggedIn && this.client) {
+    if (this.isReady() && this.app.loggedIn && this.client) {
       this.client.request('resumeHome').finally(() => this.scheduleReload()).catch(() => {});
-    } else if (this.ready) this.scheduleReload();
+    } else if (this.client) this.scheduleReload();
   }
 
   private onThemeConfigurationChanged(): void {
@@ -254,14 +247,14 @@ struct Index {
   onBackPress(): boolean {
     if (this.crop) { this.finishCrop(); return true; }
     if (this.splash !== undefined) { this.finishSplash(); return true; }
-    if (this.ready && !this.app.privacy) return true;
+    if (this.startupScreen === 'privacy' || this.startupScreen === 'term') return true;
     if (this.hideKeyboard()) return true;
     if (this.featureBackHandler?.() === true || this.homeBackHandler?.() === true) return true;
     if (this.routes.length > 0) {
       this.goBack();
       return true;
     }
-    if (this.ready && this.app.loggedIn && this.selectedTab !== 'today') {
+    if (this.isReady() && this.app.loggedIn && this.selectedTab !== 'today') {
       this.selectedTab = 'today';
       return true;
     }
@@ -305,7 +298,13 @@ struct Index {
 
   private start(): void {
     if (this.disposed) return;
-    this.starting = true;
+    this.startupScreen = 'loading';
+    this.startupBusy = false;
+    this.startupReadFailed = false;
+    this.startupActionError = '';
+    this.startupFlow = new StartupFlow();
+    this.splash = undefined;
+    this.app = initialBootstrap();
     this.error = '';
     this.generation++;
     this.client?.dispose();
@@ -320,8 +319,10 @@ struct Index {
       client.start();
       this.reloadState();
     } catch (error) {
-      this.error = (error as Error).message;
-      this.starting = false;
+      this.client?.dispose();
+      this.client = undefined;
+      this.startupActionError = (error as Error).message;
+      this.startupScreen = 'error';
     }
   }
 
@@ -338,33 +339,34 @@ struct Index {
     }, 80);
   }
 
-  private async reloadState(): Promise<void> {
+  private async reloadState(action: string = '', payload: Object = new Object()): Promise<void> {
     const client = this.client;
     if (client === undefined || this.disposed) return;
-    if (this.reloading) {
+    if (action.length > 0) {
+      if (this.startupBusy) return;
+      this.startupBusy = true;
+      this.startupActionError = '';
+      // 决策前发出的快照不能覆盖新决策；主动操作优先于排队的状态刷新。
+      this.generation++;
+    } else if (this.reloading) {
       this.reloadAgain = true;
       return;
     }
     this.reloading = true;
     const generation = this.generation;
+    let actionCompleted = false;
     try {
-      const request: StartupRequest = { coldStart: this.coldStart };
-      const app = JSON.parse(await client.request('bootstrap', request)) as ApplicationState;
+      if (action.length > 0) {
+        await client.request(action, payload);
+        if (this.disposed || generation !== this.generation) return;
+        actionCompleted = true;
+      }
+      const request: StartupRequest = { coldStart: this.startupFlow.coldStart };
+      const app = JSON.parse(await client.request('bootstrap', request)) as BootstrapState;
       if (this.disposed || generation !== this.generation) return;
-      if (this.coldStart) {
-        this.coldStart = false;
-        this.pendingSplash = app.splash;
-      }
-      if (!app.loggedIn || !app.privacy) {
-        this.pendingSplash = undefined;
-        this.splash = undefined;
-      } else if (this.pendingSplash && !app.termAlert) {
-        this.splash = this.pendingSplash;
-        this.pendingSplash = undefined;
-      }
+      const screen = this.startupFlow.update(app);
       this.applyNightMode(app.nightMode);
-      this.app = app;
-      if (app.privacy && app.loggedIn) {
+      if (screen === 'content' && app.loggedIn) {
         const weekRevision = this.weekRevision;
         const home = JSON.parse(await client.request('home')) as HomeState;
         if (this.disposed || generation !== this.generation) return;
@@ -375,25 +377,41 @@ struct Index {
           this.pendingWeek = undefined;
         }
         if (!home.calendarEnabled && this.selectedTab === 'calendar') this.selectedTab = 'today';
-      } else {
+      } else if (!app.loggedIn) {
         this.pendingWeek = undefined;
         this.home = emptyHomeState();
         this.routes = [];
       }
-      this.ready = true;
+      if (screen !== this.startupScreen) this.startupActionError = '';
+      this.startupReadFailed = false;
+      this.app = app;
+      this.startupScreen = screen;
+      if (screen !== 'content' || !app.loggedIn) this.splash = undefined;
+      else {
+        const splash = this.startupFlow.takeSplash();
+        if (splash !== undefined) this.splash = splash;
+      }
       this.error = '';
-      if (this.home.error.length > 0) {
+      if (screen === 'content' && this.home.error.length > 0) {
         this.getUIContext().getPromptAction().showToast({ message: this.home.error, duration: 2500 });
         const request: HomeMessageRequest = { text: this.home.error };
         await client.request('clearHomeMessage', request);
-        if (this.disposed || generation !== this.generation) return;
       }
-      if (app.privacy && !this.splash) this.showTermAlert(app.termAlert);
     } catch (error) {
-      if (!this.disposed && generation === this.generation) this.error = (error as Error).message;
+      if (this.disposed || generation !== this.generation) return;
+      const message = (error as Error).message;
+      if (this.isReady() && (action.length === 0 || actionCompleted)) this.error = message;
+      else {
+        this.startupActionError = message;
+        // 已写入的操作只重读快照，避免因读失败重复提交决策。
+        if (this.startupScreen === 'loading' || actionCompleted) {
+          this.startupReadFailed = true;
+          this.startupScreen = 'error';
+        }
+      }
     } finally {
       if (!this.disposed && generation === this.generation) {
-        this.starting = false;
+        this.startupBusy = false;
         this.reloading = false;
         if (this.reloadAgain) {
           this.reloadAgain = false;
@@ -403,43 +421,25 @@ struct Index {
     }
   }
 
-  private async showTermAlert(alert: TermStartAlert | undefined): Promise<void> {
-    if (alert === undefined || this.termDialogOpen || this.disposed || this.client === undefined) return;
-    const key = alert.oldDate + ':' + alert.newDate + ':' + alert.customDate;
-    if (key === this.termDecisionKey) return;
-    this.termDialogOpen = true;
-    try {
-      const sync = await new Promise<boolean | undefined>((resolve) => {
-        const options: AlertDialogParamWithButtons = {
-          width: dialogWidth(this.getUIContext()), alignment: DialogAlignment.Center,
-          title: '开学日期有更新',
-          message: alert.message || '云端开学日期已更新为 ' + alert.newDate + '，是否同步到课表？',
-          autoCancel: false,
-          primaryButton: {
-            value: '保留自定义', fontColor: $r('app.color.text_secondary'), action: () => { resolve(false); }
-          },
-          secondaryButton: {
-            value: '同步云端', fontColor: $r('app.color.primary'), action: () => { resolve(true); }
-          },
-          cancel: () => { resolve(undefined); }
-        };
-        this.getUIContext().showAlertDialog(options);
-      });
-      if (this.disposed || sync === undefined) return;
-      const request: TermStartDecisionRequest = { sync: sync };
-      await this.client.request('termStartDecision', request);
-      this.termDecisionKey = key;
-      this.scheduleReload();
-    } catch (error) {
-      if (!this.disposed) this.error = (error as Error).message;
-    } finally {
-      this.termDialogOpen = false;
-    }
+  private retryStartup(): void {
+    if (this.startupBusy) return;
+    if (!this.client) this.start();
+    else if (this.startupReadFailed) this.reloadState();
+    else if (this.app.startupRetrying) return;
+    else if (this.app.startupPhase === 'error' || this.app.startupError) this.reloadState('retryStartup');
+    else this.reloadState();
+  }
+
+  private decideTerm(alert: TermAlert, sync: boolean): void {
+    if (this.startupScreen !== 'term' || this.startupBusy) return;
+    const request: TermStartDecisionRequest = {
+      sync: sync, oldDate: alert.oldDate, newDate: alert.newDate, customDate: alert.customDate
+    };
+    this.reloadState('termStartDecision', request);
   }
 
   private finishSplash(): void {
     this.splash = undefined;
-    if (this.app.privacy && this.ready) this.showTermAlert(this.app.termAlert);
   }
 
   private discardSplash(): void {
@@ -450,21 +450,9 @@ struct Index {
     }
   }
 
-  private async acceptPrivacy(): Promise<void> {
-    if (this.acceptingPrivacy || this.client === undefined) return;
-    this.acceptingPrivacy = true;
-    this.error = '';
-    try {
-      const request: PrivacyDecisionRequest = { accepted: true };
-      const response = await this.client.request('privacy', request);
-      if (this.disposed) return;
-      this.app = JSON.parse(response) as ApplicationState;
-      this.scheduleReload();
-    } catch (error) {
-      if (!this.disposed) this.error = (error as Error).message;
-    } finally {
-      if (!this.disposed) this.acceptingPrivacy = false;
-    }
+  private acceptPrivacy(): void {
+    const request: PrivacyDecisionRequest = { accepted: true };
+    this.reloadState('privacy', request);
   }
 
   private async openPrivacy(): Promise<void> {
@@ -473,13 +461,13 @@ struct Index {
       const request: FeatureUrlRequest = { url: this.app.privacyUrl };
       await this.client.request('openUrl', request);
     } catch (error) {
-      this.error = (error as Error).message;
+      if (!this.disposed) this.startupActionError = (error as Error).message;
     }
   }
 
   private declinePrivacy(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    context.terminateSelf().catch(() => { this.error = '暂时无法退出，请使用系统返回键'; });
+    context.terminateSelf().catch(() => { this.startupActionError = '暂时无法退出，请使用系统返回键'; });
   }
 
   private async refresh(): Promise<void> {
@@ -560,7 +548,7 @@ struct Index {
   }
 
   private hasMainBackground(): boolean {
-    return this.ready && this.app.loggedIn && this.routes.length === 0 && this.selectedTab !== 'profile' &&
+    return this.isReady() && this.app.loggedIn && this.routes.length === 0 && this.selectedTab !== 'profile' &&
       this.home.background.length > 0 && !(this.dark && this.home.hideBackgroundInDark);
   }
 
@@ -606,9 +594,9 @@ struct Index {
 
   @Builder
   private privacyPage() {
-    StartupContent({ showPrivacy: !this.acceptingPrivacy, error: this.error,
+    StartupContent({ showPrivacy: !this.startupBusy, error: this.startupActionError,
       onOpenPrivacy: () => { this.openPrivacy(); },
-      onDecline: () => { if (!this.acceptingPrivacy) this.declinePrivacy(); },
+      onDecline: () => { if (!this.startupBusy) this.declinePrivacy(); },
       onAccept: () => { this.acceptPrivacy(); } })
   }
 
@@ -775,6 +763,16 @@ struct Index {
   private mainPage() {
     Column() {
       this.mainToolbar()
+      if (this.app.startupError) {
+        Row({ space: 8 }) {
+          Text(this.startupActionError || this.app.startupError).fontSize(12).fontColor($r('app.color.text_secondary'))
+            .layoutWeight(1)
+          Button('重试').fontSize(14).fontColor($r('app.color.primary')).backgroundColor(Color.Transparent)
+            .enabled(!this.startupBusy && !this.app.startupRetrying).id('startup-offline-retry')
+            .onClick(() => this.retryStartup())
+        }.width('100%').padding({ left: 16, right: 8 }).backgroundColor($r('app.color.surface_variant'))
+          .id('startup-offline-banner')
+      }
       this.errorBanner()
       if (this.effectiveBottomBarStyle() === 'FLOATING_GLASS') {
         Tabs({ barPosition: BarPosition.End, index: this.selectedTabIndex() }) {
@@ -843,15 +841,14 @@ struct Index {
   @Builder
   private currentPage() {
     Stack() {
-      if (!this.ready) {
-        if (this.starting) {
-          StartupContent()
-        } else {
-          NativeEmpty({ title: '暂时无法启动', subtitle: this.error || '请稍后重试', image: 'state_no_data.png',
-            action: '重新尝试', onAction: () => { this.start(); } })
-        }
-      } else if (!this.app.privacy) {
+      if (this.startupScreen === 'privacy') {
         this.privacyPage()
+      } else if (this.startupScreen === 'error') {
+        StartupFailureContent({ error: this.startupActionError || this.app.startupError || '', busy: this.startupBusy,
+          allowLogin: !this.startupReadFailed && this.app.startupPhase === 'error' && !this.app.loggedIn && !this.app.termAlert,
+          onRetry: () => this.retryStartup(), onLogin: () => { this.reloadState('continueToLogin'); } })
+      } else if (!this.isReady()) {
+        StartupContent()
       } else if (!this.app.loggedIn || this.route() === 'addAccount') {
         LoginContent({ client: this.client, loginLabel: this.app.loginLabel, privacyUrl: this.app.privacyUrl,
           helpUrl: this.app.helpUrl, fromAccountManager: this.app.loggedIn && this.route() === 'addAccount', systemTop: this.systemTop,
@@ -885,7 +882,7 @@ struct Index {
         }
       }.width('100%').height('100%')
     }.width('100%').height('100%').backgroundColor($r('app.color.background'))
-      .accessibilityLevel(this.crop ? 'no-hide-descendants' : 'auto')
+      .accessibilityLevel(this.crop || this.startupScreen === 'term' ? 'no-hide-descendants' : 'auto')
   }
 
   build() {
@@ -899,6 +896,10 @@ struct Index {
           } })
       } else {
         this.appContent()
+      }
+      if (this.startupScreen === 'term' && this.app.termAlert !== undefined) {
+        StartupTermDialog({ alert: this.app.termAlert, error: this.startupActionError, busy: this.startupBusy,
+          onDecide: (alert: TermAlert, sync: boolean) => this.decideTerm(alert, sync) })
       }
       if (this.crop !== undefined) {
         ImageCropOverlay({ model: this.crop, topInset: this.systemTop, bottomInset: this.systemBottom,

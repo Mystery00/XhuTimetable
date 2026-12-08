@@ -56,13 +56,22 @@ object StartRepo : BaseDataRepo {
         }
 
     suspend fun init() {
+        initWithResult()
+    }
+
+    enum class InitResult { CLOUD, OFFLINE, TIMEOUT }
+
+    suspend fun initWithResult(): InitResult {
         if (!isOnline) {
             localInit()
-            return
+            return InitResult.OFFLINE
         }
         val clientInitResponse = withTimeoutOrNull(3.toDuration(DurationUnit.SECONDS)) {
             commonApi.clientInit(ClientInitRequest())
-        } ?: return localInit()
+        } ?: run {
+            localInit()
+            return InitResult.TIMEOUT
+        }
         val xhuStartTime = clientInitResponse.xhuStartTime
 
         val oldServerDate = getConfigStore { storedServerTermStartDate }
@@ -111,6 +120,7 @@ object StartRepo : BaseDataRepo {
         val nowHoliday = clientInitResponse.holiday
         val tomorrowHoliday = clientInitResponse.tomorrowHoliday
         setCacheStore { holiday = (nowHoliday to tomorrowHoliday) }
+        return InitResult.CLOUD
     }
 
     suspend fun initMenu() {

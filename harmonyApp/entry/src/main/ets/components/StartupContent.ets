@@ -1,6 +1,79 @@
 import { drawing } from '@kit.ArkGraphics2D';
 import { ColorMetrics } from '@kit.ArkUI';
 import { DIALOG_CARD_WIDTH } from './DialogLayout';
+import { TermAlert } from '../model/NativeModels';
+import { formatTermDate } from '../model/StartupFlow';
+import { NativeEmpty } from './AppComponents';
+
+@Component
+export struct StartupFailureContent {
+  @Prop error: string = '';
+  @Prop allowLogin: boolean = false;
+  @Prop busy: boolean = false;
+  onRetry: () => void = () => {};
+  onLogin: () => void = () => {};
+
+  build() {
+    Scroll() {
+      Column() {
+        NativeEmpty({ title: '暂时无法启动', subtitle: this.error || '请稍后重试' })
+        Button('重新尝试').fontColor($r('app.color.on_primary')).backgroundColor($r('app.color.primary'))
+          .enabled(!this.busy).id('startup-retry').onClick(this.onRetry)
+        if (this.allowLogin) {
+          Button('前往登录').fontColor($r('app.color.primary')).backgroundColor(Color.Transparent)
+            .enabled(!this.busy).id('startup-login').onClick(this.onLogin)
+        }
+      }.width('100%').padding({ top: 16, bottom: 16 })
+    }.width('100%').height('100%').id('startup-failure')
+  }
+}
+
+@Component
+export struct StartupTermDialog {
+  @Prop alert: TermAlert;
+  @Prop error: string = '';
+  @Prop busy: boolean = false;
+  onDecide: (alert: TermAlert, sync: boolean) => void = () => {};
+
+  build() {
+    Stack() {
+      Scroll() {
+        Column({ space: 10 }) {
+          Image($rawfile('shared/ic_action_custom_start_time.svg')).width(24).height(24)
+            .fillColor($r('app.color.primary')).accessibilityLevel('no')
+          Text('开学时间已更新').fontSize(22).lineHeight(29).fontColor($r('app.color.text_primary'))
+          Text('云端开学日期发生变更，与您当前自定义设置不一致：').width('100%')
+            .fontSize(14).lineHeight(20).fontColor($r('app.color.text_secondary'))
+          Column({ space: 6 }) {
+            Text('最新云端：' + formatTermDate(this.alert.newDate)).fontSize(14).fontWeight(700)
+              .fontColor($r('app.color.primary'))
+            Text('原云端：' + formatTermDate(this.alert.oldDate) + '（较原云端 ' + this.alert.serverChangeDescription + '）')
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
+            Divider().color($r('app.color.outline'))
+            Text('当前自定义：' + formatTermDate(this.alert.customDate)).fontSize(14).fontWeight(600)
+              .fontColor($r('app.color.text_primary'))
+            Text('（' + this.alert.customDiffDescription + '）').fontSize(12).fontColor($r('app.color.text_secondary'))
+          }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
+            .backgroundColor($r('app.color.surface_variant')).borderRadius(14)
+          Text('选择“同步云端”将清除自定义设置，后续自动跟随学校安排；选择“保留自定义”将继续按当前设定的日期计算教学周。')
+            .width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+          if (this.error.length > 0) {
+            Text(this.error).width('100%').fontSize(12).fontColor($r('app.color.danger'))
+          }
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
+            Button('保留自定义').height(40).fontSize(14).fontColor($r('app.color.primary'))
+              .backgroundColor(Color.Transparent).enabled(!this.busy).id('startup-term-keep')
+              .onClick(() => this.onDecide(this.alert, false))
+            Button('同步云端').height(40).fontSize(14).fontColor($r('app.color.on_primary'))
+              .backgroundColor($r('app.color.primary')).enabled(!this.busy).id('startup-term-sync')
+              .onClick(() => this.onDecide(this.alert, true))
+          }.width('100%').margin({ top: 8 })
+        }.width('100%').padding(24)
+      }.width(DIALOG_CARD_WIDTH).constraintSize({ maxWidth: 560, maxHeight: '90%' }).scrollBar(BarState.Auto)
+        .backgroundColor($r('app.color.container_high')).borderRadius(28).clip(true).id('startup-term-card')
+    }.width('100%').height('100%').backgroundColor('#52000000').onClick(() => {})
+  }
+}
 
 @CustomDialog
 struct StartupPrivacyDialog {

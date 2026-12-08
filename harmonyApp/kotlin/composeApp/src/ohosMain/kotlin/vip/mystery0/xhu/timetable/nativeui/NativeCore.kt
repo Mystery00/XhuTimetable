@@ -5,6 +5,7 @@ import io.github.vinceglb.filekit.dialogs.shareFile
 import vip.mystery0.xhu.timetable.fileLogWriter
 
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
@@ -52,6 +53,8 @@ object NativeCore : KoinComponent {
     private var generation = 0
     private var running = false
     private var runtimeScope: CoroutineScope? = null
+    private var startup = NativeStartupState()
+    private val termDecisionMutex = Mutex()
     private var mainModel: MainViewModel? = null
     private var homeDate: LocalDate? = null
     private var loginModel: LoginViewModel? = null
@@ -176,7 +179,6 @@ object NativeCore : KoinComponent {
             "privacy" -> {
                 require(params.flag("accepted")) { "请先阅读并同意隐私政策" }
                 setCacheStore { allowPrivacy = true }
-                startRuntime()
                 return bootstrap()
             }
             "openUrl" -> {
@@ -187,6 +189,19 @@ object NativeCore : KoinComponent {
         check(getCacheStore { allowPrivacy }) { "请先阅读并同意隐私政策" }
         startRuntime()
         when (action) {
+            "retryStartup" -> {
+                if (startup.canRetry && StartRepo.pendingTermStartChangeAlert == null) {
+                    startCloudInit(checkNotNull(runtimeScope))
+                }
+                return bootstrap()
+            }
+            "continueToLogin" -> {
+                check(!UserStore.isLogin() && startup.phase == StartupPhase.ERROR &&
+                    StartRepo.pendingTermStartChangeAlert == null) { "当前无法跳转登录，请刷新后重试" }
+                startup = startup.copy(phase = StartupPhase.READY)
+                changed()
+                return bootstrap()
+            }
             "login" -> return login(params)
             "loginHelpDismiss" -> { loginModel?.dismissHelpDialog(); return JsonNull }
             "hideSplash" -> { hideLaunchSplash(); return JsonNull }
@@ -200,13 +215,7 @@ object NativeCore : KoinComponent {
             "feedbackClose" -> { closeNativeFeedback(); return JsonNull }
             "query" -> if (params.text("kind") in setOf("licenses", "sponsors")) return NativeQueries.query(params)
             "termStartDecision" -> {
-                if (params.flag("sync")) {
-                    setConfigStore { customTermStartDate = Customisable.clearCustom(LocalDate.MIN) }
-                }
-                StartRepo.pendingTermStartChangeAlert = null
-                scheduleReminderSync()
-                reloadHome()
-                changed()
+                decideTermStart(params)
                 return JsonNull
             }
         }
@@ -284,7 +293,7 @@ object NativeCore : KoinComponent {
             }
             "setSetting" -> {
                 val key = params.text("key")
-                NativeSettings.set(key, params.text("value"))
+                val result = NativeSettings.set(key, params.text("value"))
                 if (key in setOf("notifyCourse", "notifyExam", "notifyTime")) return JsonNull
                 if (key == "debugMode") return JsonNull
                 if (key == "revokePrivacy") {
@@ -302,7 +311,7 @@ object NativeCore : KoinComponent {
                     home().refreshCloudDataToState()
                 }
                 changed()
-                JsonNull
+                result
             }
             "account" -> account(params)
             "avatar" -> avatar(params)
@@ -320,23 +329,28 @@ object NativeCore : KoinComponent {
 
     private suspend fun bootstrap(coldStart: Boolean = false): JsonObject {
         val privacy = getCacheStore { allowPrivacy }
+        if (privacy) startRuntime() else if (coldStart) scheduleReminderSync()
         val user = if (privacy) UserStore.getMainUser() else null
-        val splash = if (coldStart && user != null) try {
+        val state = if (privacy) startup else NativeStartupState()
+        val alert = if (state.canShowTermAlert) StartRepo.pendingTermStartChangeAlert else null
+        val splash = if (coldStart && state.phase == StartupPhase.READY && user != null) try {
             cachedLaunchSplash()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
         } else null
-        if (privacy) startRuntime() else if (coldStart) scheduleReminderSync()
         scheduleWidgetSync()
         val avatar = getConfigStore { customAvatar }.ifBlank {
             val suffix = (user?.info?.name.orEmpty().md5().take(2).toInt(16) % 4) + 1
             "builtin:${if (user?.info?.gender == Gender.FEMALE) "girl" else "boy"}$suffix"
         }
-        val profile = if (privacy && user != null) profile() else null
+        val profile = if (state.phase == StartupPhase.READY && user != null) profile() else null
         return buildJsonObject {
             put("privacy", privacy)
+            put("startupPhase", state.phase.value)
+            put("startupError", state.error)
+            put("startupRetrying", state.retrying)
             put("loggedIn", user != null)
             put("version", appVersionName())
             put("nightMode", getConfigStore { nightMode.name })
@@ -352,22 +366,25 @@ object NativeCore : KoinComponent {
             put("multiAccount", getConfigStore { multiAccountMode })
             put("todayAccountTemplate", getConfigStore { customAccountTitle.todayTemplate })
             put("weekAccountTemplate", getConfigStore { customAccountTitle.weekTemplate })
-            StartRepo.pendingTermStartChangeAlert?.let { alert ->
+            if (alert != null) {
                 put("termAlert", buildJsonObject {
                     put("oldDate", alert.oldServerDate.toString())
                     put("newDate", alert.newServerDate.toString())
                     put("customDate", alert.customDate.toString())
+                    put("serverChangeDescription", alert.serverChangeDescription)
+                    put("customDiffDescription", alert.customDiffDescription)
                     put("message", "学校开学日期已${alert.serverChangeDescription}，当前自定义日期${alert.customDiffDescription}。是否同步学校的新日期？")
                 })
             }
         }
     }
 
-    private suspend fun startRuntime() {
+    private fun startRuntime() {
         if (runtimeScope != null) return
         val runtime = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
         runtimeScope = runtime
         scheduleReminderSync()
+        startCloudInit(runtime)
         initFeature()
         var poemsEnabled = AppFeature.JRSC.isEnabled()
         runtime.launch {
@@ -381,28 +398,84 @@ object NativeCore : KoinComponent {
             }
         }
         FeatureHub.start(runtime)
-        ArkTsBridge.call("setColorMode", getConfigStore { nightMode.name })
         runtime.launch {
             try {
-                StartRepo.init()
+                ArkTsBridge.call("setColorMode", getConfigStore { nightMode.name })
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // 网络初始化失败时，仍允许读取本地账号和离线课表。
+            } catch (error: Exception) {
+                Logger.w("Failed to apply startup color mode", error)
             }
-            runtime.launch {
-                try {
-                    doCheckDownloadSplash()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    co.touchlab.kermit.Logger.w("Splash cache refresh failed", error)
+        }
+    }
+
+    private fun startCloudInit(runtime: CoroutineScope) {
+        startup = startup.begin()
+        changed()
+        runtime.launch {
+            val failure = try {
+                when (StartRepo.initWithResult()) {
+                    StartRepo.InitResult.CLOUD -> ""
+                    StartRepo.InitResult.OFFLINE -> "网络未连接，无法获取云端课表配置"
+                    StartRepo.InitResult.TIMEOUT -> "获取云端课表配置超时"
                 }
+            } catch (_: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                "获取云端课表配置超时"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("Cloud startup failed", error)
+                "云端课表初始化失败，请稍后重试"
             }
+            val hasSession = failure.isNotEmpty() && try {
+                UserStore.isLogin()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("Cannot read local session for offline startup", error)
+                false
+            }
+            currentCoroutineContext().ensureActive()
+            startup = startup.finish(failure, hasSession)
+            changed()
             reloadHome()
             scheduleReminderSync()
-            changed()
+            try {
+                doCheckDownloadSplash()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("Splash cache refresh failed", error)
+            }
         }
+    }
+
+    private suspend fun decideTermStart(params: JsonObject) = termDecisionMutex.withLock {
+        check(startup.canShowTermAlert) { "正在获取开学时间，请稍后重试" }
+        val alert = StartRepo.pendingTermStartChangeAlert ?: return@withLock
+        check(params.text("oldDate") == alert.oldServerDate.toString() &&
+            params.text("newDate") == alert.newServerDate.toString() &&
+            params.text("customDate") == alert.customDate.toString()) { "开学日期已变化，请重新确认" }
+        val sync = (params["sync"] as? JsonPrimitive)?.booleanOrNull ?: error("请选择开学日期处理方式")
+        if (sync) {
+            setConfigStore {
+                val previous = customTermStartDate
+                customTermStartDate = Customisable.clearCustom(LocalDate.MIN)
+                try {
+                    StartRepo.pendingTermStartChangeAlert = null
+                } catch (error: Exception) {
+                    // 决策记录未能提交，恢复原日期以便重新选择任一操作。
+                    if (previous.custom) customTermStartDate = previous
+                    throw error
+                }
+            }
+            EventBus.post(EventType.CHANGE_TERM_START_TIME)
+            WidgetRefreshSignal.request(invalidate = true)
+        } else {
+            StartRepo.pendingTermStartChangeAlert = null
+        }
+        changed()
     }
 
     private suspend fun login(params: JsonObject): JsonObject = loginMutex.withLock {
@@ -558,6 +631,7 @@ object NativeCore : KoinComponent {
     private fun stopRuntime() {
         runtimeScope?.cancel()
         runtimeScope = null
+        startup = NativeStartupState()
         resetHome()
         loginModel?.viewModelScope?.cancel()
         loginModel = null

@@ -1,11 +1,6 @@
 import { localImage } from './AppComponents';
-
-export interface LaunchSplash {
-  path: string;
-  seconds: number;
-  background: string;
-  link: string;
-}
+import { LaunchSplash } from '../model/NativeModels';
+export { LaunchSplash } from '../model/NativeModels';
 
 // 首次收到图片加载成功回调才开始计时。以截止时刻计算，切回前台时也能得到正确剩余时间。
 export class SplashCountdown {

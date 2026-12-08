@@ -35,6 +35,10 @@ interface SettingGroup {
   items: SettingItem[];
 }
 
+interface SettingUpdateResult {
+  message: string;
+}
+
 @Component
 export struct FeatureSettings {
   client: NativeClient | undefined = undefined;
@@ -87,9 +91,11 @@ export struct FeatureSettings {
       const enablingReminder = ((key === 'notifyCourse' || key === 'notifyExam') && value === 'true' && previous === 'false') ||
         (key === 'notifyTime' && value.length > 0 && previous === '' &&
           this.items.some((item: SettingItem) => (item.key === 'notifyCourse' || item.key === 'notifyExam') && item.value === 'true'));
-      await this.client!.request('setSetting', request, enablingReminder);
+      const response = await this.client!.request('setSetting', request, enablingReminder);
       if (!this.active || current !== this.epoch) return;
-      if (successMessage) this.getUIContext().getPromptAction().showToast({ message: successMessage });
+      const result = JSON.parse(response) as SettingUpdateResult | null;
+      const message = result?.message || successMessage;
+      if (message) this.getUIContext().getPromptAction().showToast({ message: message });
       this.onChanged();
       if (key === 'revokePrivacy') return;
       this.busyKey = '';

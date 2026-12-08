@@ -10,6 +10,8 @@ kotlin {
         kotlin.srcDir(rootProject.file("composeApp/src/commonMain/kotlin"))
         kotlin.srcDir(rootProject.file("../../composeApp/src/commonMain/kotlin"))
         kotlin.include("**/NativeReminderPlan.kt")
+        kotlin.include("**/TermStartSettingResult.kt", "**/DateTimeFormatUtil.kt")
+        kotlin.include("**/NativeStartupState.kt")
         kotlin.include("**/FeedbackFrame.kt", "**/model/ws/*.kt", "**/JsonUtil.kt", "**/ComposeRuntimeCompat.kt", "**/FeedbackInstant.kt")
         kotlin.include("**/SchoolCalendarCacheKey.kt", "**/ManagedImages.kt", "**/SplashPolicy.kt", "**/DiagnosticLogPolicy.kt", "**/NativeProtocol.kt", "**/NativeScoreRows.kt", "**/NativeCalendarEvent.kt", "**/model/response/ScoreResponse.kt")
     }

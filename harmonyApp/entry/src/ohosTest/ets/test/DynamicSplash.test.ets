@@ -9,7 +9,7 @@ import { NativeRequests } from '../../../main/ets/platform/NativeClient';
 import { OhosServices } from '../../../main/ets/platform/OhosServices';
 
 interface ColdStartup { coldStart: boolean; }
-interface StartupResult { splash?: LaunchSplash; }
+interface StartupResult { startupPhase: string; startupError: string; splash?: LaunchSplash; }
 interface BadFile { name: string; }
 
 class OfflineSplashServices extends OhosServices {
@@ -65,7 +65,13 @@ export default function dynamicSplashTest(): void {
       try {
         nativeApi.initializeCore(files, root + '/cache', services.getAppInfo(), services);
         nativeApi.updateNetworkState(false);
-        const missing = JSON.parse(await requests.request('bootstrap', cold)) as StartupResult;
+        let missing = JSON.parse(await requests.request('bootstrap', cold)) as StartupResult;
+        for (let attempt = 0; missing.startupPhase === 'loading' && attempt < 100; attempt++) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 30));
+          missing = JSON.parse(await requests.request('bootstrap', cold)) as StartupResult;
+        }
+        expect(missing.startupPhase).assertEqual('ready');
+        expect(missing.startupError.length > 0).assertTrue();
         expect(missing.splash === undefined).assertTrue();
         writeFixture(dir + '/' + name, 'fixture image bytes');
         const hit = JSON.parse(await requests.request('bootstrap', cold)) as StartupResult;

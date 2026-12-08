@@ -12,6 +12,9 @@ import weekCardTest from './WeekCard.test';
 import widgetCardStateTest from './WidgetCardState.test';
 import scoreListStateTest from './ScoreListState.test';
 import calendarExportTest from './CalendarExport.test';
+import termStartSettingTest from './TermStartSetting.test';
+import startupFlowTest from './StartupFlow.test';
+import startupRuntimeTest from './StartupRuntime.test';
 
 export default function testsuite(): void {
   loginEncryptionTest();
@@ -28,4 +31,7 @@ export default function testsuite(): void {
   feedbackMessagesTest();
   reminderSettingsTest();
   reminderServiceTest();
+  termStartSettingTest();
+  startupFlowTest();
+  startupRuntimeTest();
 }
