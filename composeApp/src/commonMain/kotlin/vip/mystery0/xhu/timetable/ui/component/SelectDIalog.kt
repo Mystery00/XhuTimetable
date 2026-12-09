@@ -19,17 +19,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.maxkeppeker.sheets.core.models.base.UseCaseState
-import com.maxkeppeler.sheets.list.ListDialog
-import com.maxkeppeler.sheets.list.models.ListOption
-import com.maxkeppeler.sheets.list.models.ListSelection
 import vip.mystery0.xhu.timetable.base.Selectable
 import vip.mystery0.xhu.timetable.base.TermSelect
 import vip.mystery0.xhu.timetable.base.UserSelect
@@ -259,117 +254,5 @@ fun <T> ShowMultiSelectDialog(
         gridColumns = gridColumns,
         showQuickActions = showQuickActions,
         onConfirm = onSelect,
-    )
-}
-
-// =========================================================================
-// 旧 UseCaseState 兼容重载（保持现有外部引用零破坏）
-// =========================================================================
-
-@Composable
-fun BuildUserSelectFilterChipContent(
-    userSelect: List<UserSelect>,
-    showUserDialog: UseCaseState,
-    onDataLoad: suspend () -> Unit,
-) {
-    BuildUserSelectFilterBar(
-        userSelect = userSelect,
-        onUserClick = { showUserDialog.show() },
-        onRefresh = onDataLoad,
-    )
-}
-
-@Composable
-fun BuildSelectFilterChipContent(
-    userSelect: List<UserSelect>,
-    yearSelect: List<YearSelect>,
-    termSelect: List<TermSelect>,
-    showUserDialog: UseCaseState,
-    showYearDialog: UseCaseState,
-    showTermDialog: UseCaseState,
-    onDataLoad: suspend () -> Unit,
-) {
-    BuildSelectFilterBar(
-        userSelect = userSelect,
-        yearSelect = yearSelect,
-        termSelect = termSelect,
-        onUserClick = { showUserDialog.show() },
-        onYearClick = { showYearDialog.show() },
-        onTermClick = { showTermDialog.show() },
-        onRefresh = onDataLoad,
-    )
-}
-
-@Composable
-fun ShowUserDialog(
-    selectList: List<UserSelect>,
-    useCaseState: UseCaseState,
-    onSelect: (UserSelect) -> Unit,
-) {
-    ShowSingleSelectDialog("请选择要查询的学生", selectList, useCaseState, onSelect)
-}
-
-@Composable
-fun ShowYearDialog(
-    selectList: List<YearSelect>,
-    useCaseState: UseCaseState,
-    onSelect: (YearSelect) -> Unit,
-) {
-    ShowSingleSelectDialog("请选择要查询的学年", selectList, useCaseState, onSelect)
-}
-
-@Composable
-fun ShowTermDialog(
-    selectList: List<TermSelect>,
-    useCaseState: UseCaseState,
-    onSelect: (TermSelect) -> Unit,
-) {
-    ShowSingleSelectDialog("请选择要查询的学期", selectList, useCaseState, onSelect)
-}
-
-@Composable
-fun <T> ShowSingleSelectDialog(
-    dialogTitle: String,
-    options: List<T>,
-    selectIndex: Int,
-    itemTransform: (T) -> String = { it.toString() },
-    useCaseState: UseCaseState,
-    onSelect: (Int, T) -> Unit = { _, _ -> },
-    withButtonView: Boolean = true,
-) {
-    val selectList = options.mapIndexed { index, t ->
-        SelectItem(title = itemTransform(t), selected = index == selectIndex)
-    }
-    val onValueSelect = { data: SelectItem ->
-        val index = selectList.indexOf(data)
-        onSelect(index, options[index])
-    }
-    ShowSingleSelectDialog(dialogTitle, selectList, useCaseState, onValueSelect, withButtonView)
-}
-
-@Immutable
-private data class SelectItem(
-    override val title: String,
-    override val selected: Boolean,
-) : Selectable
-
-@Composable
-fun <T : Selectable> ShowSingleSelectDialog(
-    dialogTitle: String,
-    selectList: List<T>,
-    useCaseState: UseCaseState,
-    onSelect: (T) -> Unit,
-    withButtonView: Boolean = true,
-) {
-    ListDialog(
-        header = xhuHeader(title = dialogTitle),
-        state = useCaseState,
-        selection = ListSelection.Single(
-            withButtonView = withButtonView,
-            options = selectList.map {
-                ListOption(titleText = it.title, selected = it.selected)
-            },
-            onSelectOption = { index, _ -> onSelect(selectList[index]) },
-        ),
     )
 }

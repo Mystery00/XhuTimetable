@@ -1,7 +1,6 @@
 package vip.mystery0.xhu.timetable.viewmodel
 
 import androidx.lifecycle.viewModelScope
-import com.maxkeppeker.sheets.core.models.base.UseCaseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,11 +47,6 @@ class ClassSettingsViewModel : ComposeViewModel() {
     val showCustomCourseData: StateFlow<Boolean> = _showCustomCourseData
     private val _showCustomThingData = MutableStateFlow(false)
     val showCustomThingData: StateFlow<Boolean> = _showCustomThingData
-
-    val showTomorrowCourseTimeState = MutableStateFlow(UseCaseState())
-    val yearAndTermState = MutableStateFlow(UseCaseState())
-    val termStartTimeState = MutableStateFlow(UseCaseState())
-    val userCampusState = MutableStateFlow(UseCaseState())
 
     fun init() {
         viewModelScope.safeLaunch {

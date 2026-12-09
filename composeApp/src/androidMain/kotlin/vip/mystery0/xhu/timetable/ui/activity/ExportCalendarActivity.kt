@@ -71,7 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
-import com.maxkeppeker.sheets.core.models.base.rememberUseCaseState
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.init
 import kotlinx.coroutines.CoroutineScope
@@ -132,7 +131,7 @@ class ExportCalendarActivity : ComponentActivity() {
 
         val openBottomSheet = rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        val exportLoadingDialog = rememberUseCaseState()
+        val exportLoadingDialog = rememberXhuDialogState()
         val deleteConfirmState = rememberXhuDialogState()
         var pendingDeleteAccount by remember { mutableStateOf<CalendarAccount?>(null) }
 
@@ -268,7 +267,7 @@ class ExportCalendarActivity : ComponentActivity() {
 
         val exportAccountState by viewModel.actionState.collectAsState()
         ShowProgressDialog(
-            useCaseState = exportLoadingDialog,
+            state = exportLoadingDialog,
             text = "正在导出日程…",
             successText = if (exportAccountState.actionSuccess) "导出完成" else "",
             errorText = exportAccountState.errorMessage,

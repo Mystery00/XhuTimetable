@@ -1,6 +1,5 @@
 package vip.mystery0.xhu.timetable.base
 
-import com.maxkeppeker.sheets.core.models.base.UseCaseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -14,8 +13,6 @@ abstract class SelectDataLoader<T : Selectable, ID> {
     val select = MutableStateFlow<List<T>>(emptyList())
     protected val list: List<T>
         get() = select.value
-
-    val selectDialog = MutableStateFlow(UseCaseState())
 
     suspend fun init() {
         select.value = initSelect()

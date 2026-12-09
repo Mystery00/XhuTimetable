@@ -1,24 +1,13 @@
 <resources>
-    <!-- Base application theme. -->
-    <style name="Theme.XhuTimetable" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <!-- Status bar color. -->
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-        <!-- Customize your theme here. -->
-    </style>
+    <!-- 所有 Activity 均继承 ComponentActivity 并使用 Compose 渲染，使用系统原生 Material 主题即可。 -->
+    <style name="Theme.XhuTimetable" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <style name="Theme.XhuTimetable.NoActionBar">
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
-    </style>
+    <style name="Theme.XhuTimetable.NoActionBar" parent="Theme.XhuTimetable" />
 
-    <style name="Theme.XhuTimetable.NoActionBar.Immersive">
+    <style name="Theme.XhuTimetable.NoActionBar.Immersive" parent="Theme.XhuTimetable.NoActionBar">
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
     </style>
-
-    <style name="Theme.XhuTimetable.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar" />
-
-    <style name="Theme.XhuTimetable.PopupOverlay" parent="ThemeOverlay.AppCompat.Light" />
 
     <!-- jetpack core splashscreen -->
     <style name="JetpackSplashBaseTheme" parent="Theme.SplashScreen">
@@ -28,9 +17,6 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="windowSplashScreenBackground">#2196F3</item>
-
-        <!-- 需要配置postSplashScreenTheme属性，主题需要是AppCompat -->
-        <!-- 否则会报异常：You need to use a Theme.AppCompat theme (or descendant) with this activity -->
         <item name="postSplashScreenTheme">@style/Theme.XhuTimetable</item>
     </style>
 

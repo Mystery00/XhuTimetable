@@ -48,7 +48,7 @@ android {
         versionName = appVersionName
 
         ndk {
-            abiFilters.add("armeabi-v7a")
+            // MMKV 2.4.3 仅提供 64 位原生库，移除无法实际运行的 armeabi-v7a 减少包体积。
             abiFilters.add("arm64-v8a")
         }
         manifestPlaceholders["JPUSH_PKGNAME"] = packageName
@@ -63,6 +63,14 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/LICENSE*"
+            excludes += "/META-INF/NOTICE*"
+            excludes += "/META-INF/androidx/**/LICENSE.txt"
+            excludes += "/META-INF/org/**/LICENSE.txt"
+            excludes += "/META-INF/native-image/**"
+            excludes += "/META-INF/com/mikepenz/**/verification.properties"
+            excludes += "DebugProbesKt.bin"
+            excludes += "kotlin-tooling-metadata.json"
             excludes += "THIRD-PARTY.txt"
         }
     }
@@ -137,6 +145,7 @@ android {
                     "${defaultConfig.versionName}.r$gitVersionCode.$gitVersionName"
                 )
                 isMinifyEnabled = true
+                isShrinkResources = true
                 proguardFiles(
                     getDefaultProguardFile("proguard-android-optimize.txt"),
                     "proguard-rules.pro"

@@ -74,13 +74,11 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.appcompat)
             implementation(libs.androidx.splashscreen)
             implementation(libs.androidx.browser)
             implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.androidx.glance)
             implementation(libs.androidx.glance.widget)
-            implementation(libs.material)
             //ktor
             implementation(libs.ktor.client.okhttp)
             //koin
@@ -91,11 +89,8 @@ kotlin {
             implementation(libs.mmkv.android)
             //accompanist
             implementation(libs.accompanist.permissions)
-            //apache-compress
-            implementation(libs.apache.compress)
             //jpush
             implementation(libs.androidx.annotation)
-            implementation(libs.gson)
             implementation(libs.jpush)
             implementation(libs.jpush.plugin.huawei)
             implementation(libs.jpush.plugin.huawei.hms)
@@ -116,8 +111,9 @@ kotlin {
             //material-icons
             implementation(libs.material.icon)
             implementation(libs.material.icon.extended)
-            //kotlinx-serialization
+            //kotlinx-serialization & datetime
             implementation(libs.kotlinx.serialization)
+            implementation(libs.kotlinx.datetime)
             //ktorfit
             implementation(libs.ktorfit)
             //ktor
@@ -129,13 +125,11 @@ kotlin {
             implementation(project.dependencies.platform(libs.koin.bom))
             implementation(libs.koin.compose)
             implementation(libs.koin.viewmodel)
-            implementation(libs.koin.navigation)
             //coil
             implementation(project.dependencies.platform(libs.coil.bom))
             implementation(libs.coil.compose)
             implementation(libs.coil.svg)
             implementation(libs.coil.ktor3)
-            implementation(libs.coil.cache.control)
             //kermit
             implementation(libs.kermit)
             implementation(libs.kermit.koin)
@@ -165,17 +159,6 @@ kotlin {
             //paging
             implementation(libs.paging.common)
             implementation(libs.paging.compose)
-            //sheets-compose-dialogs
-            implementation(libs.sheets.compose.dialogs)
-            implementation(libs.sheets.compose.dialogs.calendar)
-            implementation(libs.sheets.compose.dialogs.color)
-            implementation(libs.sheets.compose.dialogs.clock)
-            implementation(libs.sheets.compose.dialogs.datetime)
-            implementation(libs.sheets.compose.dialogs.info)
-            implementation(libs.sheets.compose.dialogs.input)
-            implementation(libs.sheets.compose.dialogs.list)
-            implementation(libs.sheets.compose.dialogs.option)
-            implementation(libs.sheets.compose.dialogs.state)
             //zoomimage
             implementation(libs.zoomimage)
             //krop

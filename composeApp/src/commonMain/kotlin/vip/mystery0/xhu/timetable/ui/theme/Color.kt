@@ -5,8 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import com.maxkeppeler.sheets.color.models.MultipleColors
 import vip.mystery0.xhu.timetable.utils.md5
 
 object XhuColor {
@@ -153,8 +151,6 @@ object ColorPool {
 
     val allColors: List<Color>
         get() = pool
-
-    val templateColors: MultipleColors = MultipleColors.ColorsInt(pool.map { it.toArgb() })
 
     val random: Color
         get() = pool.random()

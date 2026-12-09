@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.component.KoinComponent
 
 abstract class ComposeViewModel : ViewModel(), KoinComponent {
-    val logger = Logger.withTag(this::class.simpleName!!)
+    val logger = Logger.withTag(this::class.simpleName ?: "ComposeViewModel")
     val errorMessage = MutableStateFlow("")
 
     protected fun toastMessage(message: String) {
