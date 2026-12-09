@@ -10,24 +10,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vip.mystery0.xhu.timetable.config.toast.showLongToast
 import vip.mystery0.xhu.timetable.config.toast.showShortToast
@@ -40,6 +46,37 @@ import vip.mystery0.xhu.timetable.utils.copyToClipboard
 
 private const val WEB_URL = "https://appgallery.huawei.com/app/detail?id=vip.mystery0.xhu.timetable.hw"
 private const val MARKET_URI = "appmarket://details?id=vip.mystery0.xhu.timetable.hw"
+
+private val diagnosticLinks = listOf(
+    "测试网页链接跳转" to WEB_URL,
+    "测试 appmarket:// 跳转" to MARKET_URI,
+    "测试 store:// 跳转" to "store://appgallery.huawei.com/app/detail?id=vip.mystery0.xhu.timetable.hw",
+    "测试 market:// 跳转" to "market://details?id=vip.mystery0.xhu.timetable.hw",
+)
+private const val CUSTOM_LINK_TEST = "测试自定义 URI"
+
+// 查询只用于诊断，不作为能否启动的条件：容器桥接和 Android 包可见性均可能影响查询结果。
+private suspend fun testDiagnosticLink(context: Context, link: String): String {
+    val intent = Intent(Intent.ACTION_VIEW, link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val candidates = withContext(Dispatchers.IO) {
+        try {
+            @Suppress("DEPRECATION") // 兼容 API 33 之前的 Android。
+            context.packageManager.queryIntentActivities(intent, 0)
+                .mapNotNull { it.activityInfo?.let { activity -> "${activity.packageName}/${activity.name}" } }
+                .distinct().sorted().joinToString("\n").ifEmpty { "无容器内显式匹配" }
+        } catch (e: Exception) {
+            "查询失败：${e.javaClass.simpleName} ${e.localizedMessage.orEmpty()}"
+        }
+    }
+    val launchResult = try {
+        context.startActivity(intent)
+        "已调用 $link"
+    } catch (e: Exception) {
+        "调用失败：${e.javaClass.simpleName} ${e.localizedMessage.orEmpty()}\nURI：$link"
+    }
+    Toast.makeText(context, launchResult, Toast.LENGTH_LONG).show()
+    return "$launchResult\n容器内候选 Activity：\n$candidates"
+}
 
 // 不预查 resolveActivity：容器可能接管 ACTION_VIEW，且包可见性可能影响预查结果。
 private fun openLink(context: Context, link: String): Result<Unit> = runCatching {
@@ -94,8 +131,8 @@ internal fun HarmonyContainerDiagnostics() {
     }
     val diagnostics = rememberXhuDialogState()
     val preview = rememberXhuDialogState()
-    var webResult by rememberSaveable { mutableStateOf("") }
-    var marketResult by rememberSaveable { mutableStateOf("") }
+    var customUri by rememberSaveable { mutableStateOf("") }
+    var testResults by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     Column(
         Modifier.fillMaxWidth().clickable(onClick = diagnostics::show).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -105,13 +142,19 @@ internal fun HarmonyContainerDiagnostics() {
     }
     if (diagnostics.visible && !preview.visible) {
         val report = result?.report()
-        fun testLink(link: String): String {
-            val message = openLink(context, link).fold(
-                onSuccess = { "已调用 $link" },
-                onFailure = { "调用失败：${it.javaClass.simpleName} ${it.localizedMessage.orEmpty()}" },
-            )
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            return message
+        val scope = rememberCoroutineScope()
+        var testing by remember { mutableStateOf(false) }
+        fun testLink(label: String, link: String) {
+            if (testing) return
+            testing = true
+            scope.launch {
+                try {
+                    val message = testDiagnosticLink(context, link)
+                    testResults = testResults + (label to message)
+                } finally {
+                    testing = false
+                }
+            }
         }
         XhuDialog(
             state = diagnostics,
@@ -121,7 +164,11 @@ internal fun HarmonyContainerDiagnostics() {
             confirmEnabled = report != null,
             onConfirmButtonClick = {
                 report?.let {
-                    val copied = runCatching { copyToClipboard(it) }.isSuccess
+                    val fullReport = buildString {
+                        append(it)
+                        testResults.forEach { (label, message) -> append("\n\n[$label]\n$message") }
+                    }
+                    val copied = runCatching { copyToClipboard(fullReport) }.isSuccess
                     showShortToast(if (copied) "已复制完整诊断信息" else "复制失败")
                 }
             },
@@ -130,10 +177,27 @@ internal fun HarmonyContainerDiagnostics() {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(report ?: "正在读取本机环境…", style = MaterialTheme.typography.bodySmall)
                 FilledTonalButton(onClick = preview::show) { Text("预览引导弹窗") }
-                OutlinedButton(onClick = { webResult = testLink(WEB_URL) }) { Text("测试网页链接跳转") }
-                if (webResult.isNotEmpty()) Text(webResult, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { marketResult = testLink(MARKET_URI) }) { Text("测试 appmarket:// 跳转") }
-                if (marketResult.isNotEmpty()) Text(marketResult, style = MaterialTheme.typography.bodySmall)
+                Text("链接跳转测试", style = MaterialTheme.typography.titleSmall)
+                Text("候选列表仅反映容器内可见的应用，不代表实际接手方。请以跳转后打开的页面为准。", style = MaterialTheme.typography.bodySmall)
+                diagnosticLinks.forEach { (label, link) ->
+                    OutlinedButton(enabled = !testing, onClick = { testLink(label, link) }) { Text(label) }
+                    testResults[label]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+                OutlinedTextField(
+                    value = customUri,
+                    onValueChange = { customUri = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("自定义 URI") },
+                    placeholder = { Text("hiapp://…") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    singleLine = true,
+                )
+                val link = customUri.trim()
+                OutlinedButton(
+                    enabled = !testing && !link.toUri().scheme.isNullOrBlank(),
+                    onClick = { testLink(CUSTOM_LINK_TEST, link) },
+                ) { Text(CUSTOM_LINK_TEST) }
+                testResults[CUSTOM_LINK_TEST]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
