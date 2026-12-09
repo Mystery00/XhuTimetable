@@ -106,10 +106,11 @@ internal fun NextCourseCardContent(
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
+            val syncPrompt = state.syncPrompt
             when {
-                state.isLoggedOut -> {
+                syncPrompt != null -> {
                     WidgetEmptyBlock(
-                        title = "打开西瓜课表\n同步课程",
+                        title = syncPrompt,
                         colors = colors,
                     )
                 }

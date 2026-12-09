@@ -40,7 +40,6 @@ import vip.mystery0.xhu.timetable.ui.widget.callback.UpdateWeekCourseActionCallb
 import vip.mystery0.xhu.timetable.ui.widget.state.WeekCourseStateGlance
 import vip.mystery0.xhu.timetable.ui.widget.state.WeekGlanceStateDefinition
 import java.text.DecimalFormat
-import java.time.LocalDate
 
 class WeekGlanceAppWidget : GlanceAppWidget() {
     companion object {
@@ -64,14 +63,6 @@ class WeekGlanceAppWidget : GlanceAppWidget() {
         val stateGlance = currentState<WeekCourseStateGlance>()
         val context = LocalContext.current
         val colors = WidgetTheme.getColors(context)
-        val today = LocalDate.now()
-
-        val weekBadgeText = when {
-            stateGlance.currentWeek <= 0 -> "未开学"
-            stateGlance.currentWeek > 20 -> "已结课"
-            else -> "第${stateGlance.currentWeek}周"
-        }
-
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -107,7 +98,7 @@ class WeekGlanceAppWidget : GlanceAppWidget() {
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = weekBadgeText,
+                                text = stateGlance.weekBadgeText,
                                 style = TextStyle(
                                     color = colors.onPrimaryContainer,
                                     fontSize = 10.sp,
@@ -130,6 +121,12 @@ class WeekGlanceAppWidget : GlanceAppWidget() {
                 }
 
                 Spacer(modifier = GlanceModifier.height(6.dp))
+
+                val syncPrompt = stateGlance.syncPrompt
+                if (syncPrompt != null) {
+                    WidgetEmptyBlock(title = syncPrompt, colors = colors)
+                    return@Column
+                }
 
                 // 星期日期栏（今日圆形高亮胶囊，与主课表及 iOS 小部件风格一致）
                 Row(
@@ -156,7 +153,7 @@ class WeekGlanceAppWidget : GlanceAppWidget() {
                             } else {
                                 twoFormat.format(thisDay.dayOfMonth)
                             },
-                            isToday = thisDay == today,
+                            isToday = thisDay == stateGlance.date,
                             colors = colors,
                         )
                     }

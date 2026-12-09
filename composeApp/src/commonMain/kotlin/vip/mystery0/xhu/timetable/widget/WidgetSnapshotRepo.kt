@@ -11,6 +11,7 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.format
 import kotlinx.datetime.plus
 import vip.mystery0.xhu.timetable.config.store.Formatter
+import vip.mystery0.xhu.timetable.config.store.User
 import vip.mystery0.xhu.timetable.config.store.UserStore
 import vip.mystery0.xhu.timetable.config.store.getConfigStore
 import vip.mystery0.xhu.timetable.model.TodayCourseView
@@ -26,17 +27,28 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 object WidgetSnapshotRepo {
+    internal suspend fun selectedUsers(): List<User> = selectUsers(
+        UserStore.loggedUserList(),
+        getConfigStore { multiAccountMode },
+        UserStore::getMainUser,
+    )
+
+    internal suspend fun selectUsers(
+        users: List<User>,
+        multiAccount: Boolean,
+        mainUser: suspend () -> User?,
+    ): List<User> {
+        if (multiAccount && users.isNotEmpty()) return users
+        return listOfNotNull(mainUser())
+    }
+
     /** 一次读取本地课程，生成本周及后续四周，不从扩展发起网络登录或同步。 */
-    suspend fun generate(): WidgetSnapshot {
-        val now = Clock.System.now()
-        val users = UserStore.loggedUserList()
+    suspend fun generate(): WidgetSnapshot = generate(selectedUsers())
+
+    internal suspend fun generate(users: List<User>, now: Instant = Clock.System.now()): WidgetSnapshot {
         if (users.isEmpty()) {
             return WidgetSnapshot.empty("loggedOut", now.toEpochMilliseconds())
         }
-        val multiAccount = getConfigStore { multiAccountMode }
-        val mainId = UserStore.getMainUserId()
-        val selectedUsers = if (multiAccount) users else
-            listOf(users.firstOrNull { it.studentId == mainId } ?: users.first())
         val startDate = getConfigStore { termStartDate }
         val showCustomCourse = getConfigStore { showCustomCourseOnWeek }
         val showCustomThing = getConfigStore { showCustomThing }
@@ -45,7 +57,7 @@ object WidgetSnapshotRepo {
             forceLoadFromLocal = true,
             showCustomCourse = showCustomCourse,
             showCustomThing = showCustomThing,
-            users = selectedUsers,
+            users = users,
         )
         val colors = CourseColorRepo.getRawCourseColorList()
         return withContext(Dispatchers.Default) {

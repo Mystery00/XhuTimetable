@@ -11,6 +11,7 @@ import kotlinx.datetime.format
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import vip.mystery0.xhu.timetable.config.store.Formatter
+import vip.mystery0.xhu.timetable.config.store.User
 import vip.mystery0.xhu.timetable.config.store.getConfigStore
 import vip.mystery0.xhu.timetable.model.CustomUi
 import vip.mystery0.xhu.timetable.model.TodayCourseView
@@ -185,14 +186,15 @@ object WidgetRepo {
             }
         }
 
-    suspend fun getWeekList(currentWeek: Int): List<List<WidgetWeekItem>> {
+    suspend fun getWeekList(currentWeek: Int, users: List<User>): List<List<WidgetWeekItem>> {
         val showCustomCourse = getConfigStore { showCustomCourseOnWeek }
         //周课表页面不显示自定义事项
         val view = AggregationRepo.fetchAggregationMainPage(
             forceLoadFromCloud = false,
             forceLoadFromLocal = true,
-            showCustomCourse,
-            false,
+            showCustomCourse = showCustomCourse,
+            showCustomThing = false,
+            users = users,
         )
 
         //获取自定义颜色列表

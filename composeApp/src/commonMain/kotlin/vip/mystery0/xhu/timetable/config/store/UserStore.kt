@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import vip.mystery0.xhu.timetable.config.ktor.ServerNeedLoginException
 import vip.mystery0.xhu.timetable.model.UserInfo
@@ -15,58 +16,24 @@ import vip.mystery0.xhu.timetable.repository.UserRepo
 import vip.mystery0.xhu.timetable.utils.forceExit
 
 object UserStore {
-    private val logger = Logger.withTag(tag = "UserStore")
     private const val LOGGED_USER_LIST = "loggedUserList"
-    private const val MAIN_USER = "mainUser"
-    private val userJson = Json {
-        isLenient = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-    private val mutex = Mutex()
+    private val accounts = StoredAccounts(
+        readString = { Store.UserStore.getConfiguration(it, "") },
+        writeString = { key, value ->
+            if (value == null) Store.UserStore.removeConfiguration(key)
+            else Store.UserStore.setConfiguration(key, value)
+        },
+        readIndex = { Store.UserStore.getConfiguration(LOGGED_USER_LIST, emptySet<String>()) },
+        writeIndex = { Store.UserStore.setConfiguration(LOGGED_USER_LIST, it) },
+    )
+    private val autoLoginMutex = Mutex()
 
     suspend fun isLogin(): Boolean = getMainUser() != null
-
-    suspend fun setMainUser(user: User) {
-        setMainUser(user.studentId)
-    }
-
-    suspend fun setMainUser(studentId: String) {
-        logger.i("setMainUser: $studentId")
-        withContext(Dispatchers.IO) { Store.UserStore.setConfiguration(MAIN_USER, studentId) }
-    }
-
-    private suspend fun clearMainUser() {
-        logger.i("clearMainUser")
-        withContext(Dispatchers.IO) { Store.UserStore.removeConfiguration(MAIN_USER) }
-    }
-
-    suspend fun getMainUserId(): String? =
-        withContext(Dispatchers.IO) {
-            Store.UserStore.getConfiguration(MAIN_USER, "")
-                .ifBlank { null }
-        }
-
+    suspend fun setMainUser(user: User) = setMainUser(user.studentId)
+    suspend fun setMainUser(studentId: String) = accounts.setMainUser(studentId)
+    suspend fun getMainUserId(): String? = accounts.getMainUserId()
     suspend fun mainUserId(): String = getMainUserId()!!
-
-    suspend fun getMainUser(): User? {
-        val mainUserId = getMainUserId()
-        if (!mainUserId.isNullOrBlank()) {
-            val mainUser = getUserByStudentId(mainUserId)
-            if (mainUser != null) return mainUser
-        }
-        // 主用户未设置或指向已登出的无效账号时，回退到首个已登录用户并修复 MAIN_USER
-        val list = loggedUserList()
-        if (list.isEmpty()) {
-            if (!mainUserId.isNullOrBlank()) {
-                clearMainUser()
-            }
-            return null
-        }
-        val mainUser = list.first()
-        setMainUser(mainUser)
-        return mainUser
-    }
+    suspend fun getMainUser(): User? = accounts.getMainUser()
 
     suspend fun mainUser(): User {
         val main = getMainUser()
@@ -75,88 +42,14 @@ object UserStore {
         throw NotImplementedError()
     }
 
-    suspend fun getUserByStudentId(studentId: String): User? {
-        val key = studentId.userMapKey()
-        val json = withContext(Dispatchers.IO) { Store.UserStore.getConfiguration(key, "") }
-        if (json.isBlank()) return null
-        return userJson.decodeFromString(json)
-    }
-
+    suspend fun getUserByStudentId(studentId: String): User? = accounts.getUserByStudentId(studentId)
     suspend fun userByStudentId(studentId: String): User = getUserByStudentId(studentId)!!
+    suspend fun loggedUserList(): List<User> = accounts.loggedUserList()
+    suspend fun login(user: User) = accounts.login(user)
 
-    suspend fun loggedUserList(): List<User> {
-        val list = withContext(Dispatchers.IO) {
-            Store.UserStore.getConfiguration(LOGGED_USER_LIST, emptySet<String>())
-        }
-        if (list.isEmpty()) return emptyList()
-        return list.mapNotNull { studentId ->
-            val key = studentId.userMapKey()
-            val json: String = withContext(Dispatchers.IO) {
-                Store.UserStore.getConfiguration(key, "")
-            }
-            if (json.isBlank()) return@mapNotNull null
-            userJson.decodeFromString(json)
-        }
-    }
-
-    suspend fun login(user: User) {
-        logger.i("login: ${user.studentId}")
-        val key = user.mapKey()
-        val json = userJson.encodeToString(user)
-        withContext(Dispatchers.IO) {
-            Store.UserStore.setConfiguration(key, json)
-            updateLoggedUserList { it + user.studentId }
-        }
-        val currentMainId = getMainUserId()
-        if (currentMainId.isNullOrBlank() || getUserByStudentId(currentMainId) == null) {
-            setMainUser(user)
-        }
-    }
-
-    /**
-     * 登出用户
-     * @return 登出的是否是主用户
-     */
-    suspend fun logout(studentId: String): Boolean {
-        logger.i("logout: $studentId")
-        val mainUserId = getMainUserId()
-        val key = studentId.userMapKey()
-        withContext(Dispatchers.IO) {
-            Store.UserStore.removeConfiguration(key)
-            updateLoggedUserList { it - studentId }
-        }
-        if (mainUserId == studentId) {
-            //登出的是主用户，需要重新设置主用户；若已无登录用户则清理残留的 MAIN_USER
-            val list = loggedUserList()
-            if (list.isEmpty()) {
-                clearMainUser()
-                return true
-            }
-            val newMainUser = list.first()
-            setMainUser(newMainUser)
-        }
-        return mainUserId == studentId
-    }
-
-    suspend fun updateUser(user: User) {
-        logger.i("updateUser: ${user.studentId}")
-        val key = user.mapKey()
-        val json = userJson.encodeToString(user)
-        withContext(Dispatchers.IO) {
-            Store.UserStore.setConfiguration(key, json)
-        }
-    }
-
-    private suspend fun updateLoggedUserList(func: (Set<String>) -> Set<String>) {
-        withContext(Dispatchers.IO) {
-            val list = Store.UserStore.getConfiguration(LOGGED_USER_LIST, emptySet<String>())
-            Store.UserStore.setConfiguration(LOGGED_USER_LIST, func(list))
-        }
-        EventBus.post(EventType.USER_LIST_CHANGED)
-    }
-
-    private fun String.userMapKey() = "user_$this"
-    private fun User.mapKey() = studentId.userMapKey()
+    /** 返回登出的是否是主用户。 */
+    suspend fun logout(studentId: String): Boolean = accounts.logout(studentId)
+    suspend fun updateUser(user: User) = accounts.updateUser(user)
 
     suspend fun <R> User.withAutoLoginOnce(block: suspend (String) -> R): R =
         withContext(Dispatchers.Default) {
@@ -166,7 +59,7 @@ object UserStore {
                 }
             } catch (_: ServerNeedLoginException) {
                 Logger.i("server need login, auto login it")
-                val sessionToken = mutex.withLock {
+                val sessionToken = autoLoginMutex.withLock {
                     val newUser = userByStudentId(studentId)
                     val updated = this@withAutoLoginOnce.token != newUser.token
                     if (!updated) {
@@ -190,6 +83,125 @@ object UserStore {
                 }
             }
         }
+}
+
+/** 账号实体、索引和主账号共用一把锁，避免修复操作覆盖同时发生的登录或登出。 */
+internal class StoredAccounts(
+    private val readString: (String) -> String,
+    private val writeString: (String, String?) -> Unit,
+    private val readIndex: () -> Set<String>,
+    private val writeIndex: (Set<String>) -> Unit,
+) {
+    private companion object {
+        const val MAIN_USER = "mainUser"
+    }
+
+    private val mutex = Mutex()
+    private val logger = Logger.withTag("UserStore")
+    private val userJson = Json {
+        isLenient = true
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock { block() }
+    }
+
+    private fun mainId(): String? = readString(MAIN_USER).ifBlank { null }
+
+    private fun writeMainId(studentId: String?) {
+        logger.i(if (studentId == null) "Clearing main account" else "Setting main account")
+        writeString(MAIN_USER, studentId)
+    }
+
+    private fun indexedIds(): Set<String> = try {
+        readIndex()
+    } catch (_: SerializationException) {
+        // 部分平台以 JSON 存储索引，损坏时仍可从主账号实体恢复。
+        logger.w("Ignoring malformed account index")
+        emptySet()
+    }
+
+    private fun readUser(studentId: String): User? {
+        if (studentId.isBlank()) return null
+        val json = readString("user_$studentId")
+        if (json.isBlank()) return null
+        return try {
+            userJson.decodeFromString<User>(json).takeIf { it.studentId == studentId }
+        } catch (_: SerializationException) {
+            // 解码异常可能带有账号原文，因此只记录通用提示。
+            logger.w("Ignoring malformed account record")
+            null
+        }
+    }
+
+    suspend fun getMainUserId(): String? = access { mainId() }
+
+    suspend fun setMainUser(studentId: String): Unit = access {
+        if (mainId() != studentId && readUser(studentId) != null) {
+            writeMainId(studentId)
+        }
+    }
+
+    suspend fun getUserByStudentId(studentId: String): User? = access { readUser(studentId) }
+
+    suspend fun getMainUser(): User? = access {
+        val id = mainId()
+        id?.let(::readUser)?.let { return@access it }
+        val replacement = indexedIds().firstNotNullOfOrNull(::readUser)
+        if (id != replacement?.studentId) writeMainId(replacement?.studentId)
+        replacement
+    }
+
+    suspend fun loggedUserList(): List<User> = access {
+        val ids = indexedIds()
+        val users = ids.mapNotNull(::readUser)
+        val id = mainId()
+        if (id == null || id in ids) return@access users
+        val main = readUser(id) ?: return@access users
+        // 已验证的主账号补回索引时，跳过用户列表变更事件。
+        writeIndex(ids + id)
+        users + main
+    }
+
+    suspend fun login(user: User) {
+        logger.i("Logging in account")
+        access<Unit> {
+            writeString("user_${user.studentId}", userJson.encodeToString(user))
+            val ids = indexedIds()
+            if (user.studentId !in ids) writeIndex(ids + user.studentId)
+            if (mainId()?.let(::readUser) == null) writeMainId(user.studentId)
+        }
+        EventBus.post(EventType.USER_LIST_CHANGED)
+    }
+
+    suspend fun logout(studentId: String): Boolean {
+        logger.i("Logging out account")
+        val wasMain = access {
+            val isMain = studentId == mainId()
+            // 先移除实体，即使写入中断，也不会根据残留的主账号指针恢复已登出的账号。
+            writeString("user_$studentId", null)
+            val ids = indexedIds()
+            val remaining = ids - studentId
+            if (studentId in ids) writeIndex(remaining)
+            if (isMain) {
+                val replacement = remaining.firstNotNullOfOrNull(::readUser)
+                writeMainId(replacement?.studentId)
+            }
+            isMain
+        }
+        EventBus.post(EventType.USER_LIST_CHANGED)
+        return wasMain
+    }
+
+    suspend fun updateUser(user: User): Unit = access {
+        // 登出前发起的资料或令牌刷新可能在登出后返回。
+        if (readUser(user.studentId) != null) {
+            logger.i("Updating account")
+            writeString("user_${user.studentId}", userJson.encodeToString(user))
+        }
+    }
 }
 
 @Serializable

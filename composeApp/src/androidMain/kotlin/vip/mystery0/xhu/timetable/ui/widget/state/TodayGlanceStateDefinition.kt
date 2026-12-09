@@ -4,19 +4,23 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.glance.state.GlanceStateDefinition
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
-import vip.mystery0.xhu.timetable.repository.WidgetRepo
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.datetime.toJavaLocalDate
+import vip.mystery0.xhu.timetable.config.store.User
 import vip.mystery0.xhu.timetable.ui.widget.widgetDataStoreFile
+import vip.mystery0.xhu.timetable.utils.asLocalDateTime
+import vip.mystery0.xhu.timetable.widget.WidgetSnapshot
 import vip.mystery0.xhu.timetable.widget.WidgetSnapshotRepo
 import java.io.File
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 class TodayGlanceStateDefinition : GlanceStateDefinition<TodayCourseStateGlance> {
     override suspend fun getDataStore(
@@ -29,32 +33,37 @@ class TodayGlanceStateDefinition : GlanceStateDefinition<TodayCourseStateGlance>
 }
 
 class TodayCourseDataStore : DataStore<TodayCourseStateGlance> {
-    private val dataFlow = MutableStateFlow(TodayCourseStateGlance.EMPTY)
-
     override val data: Flow<TodayCourseStateGlance> = flow {
-        val now = LocalDate.now()
-        val nowMillis = System.currentTimeMillis()
-        val snapshot = withContext(Dispatchers.Default) { WidgetSnapshotRepo.generate() }
-        val timeTitle = withContext(Dispatchers.Default) { WidgetRepo.calculateDateTitle(false) }
+        val state = loadTodayGlanceState(
+            Clock.System.now(),
+            WidgetSnapshotRepo::selectedUsers,
+            WidgetSnapshotRepo::generate,
+        )
+        emit(state)
+    }.flowOn(Dispatchers.Default)
 
+    override suspend fun updateData(transform: suspend (t: TodayCourseStateGlance) -> TodayCourseStateGlance): TodayCourseStateGlance =
+        TodayCourseStateGlance.empty(Clock.System.now(), WidgetScheduleStatus.PendingSync)
+}
+
+internal suspend fun loadTodayGlanceState(
+    now: Instant,
+    selectedUsers: suspend () -> List<User>,
+    loadSnapshot: suspend (List<User>) -> WidgetSnapshot,
+): TodayCourseStateGlance {
+    val date = now.asLocalDateTime().date.toJavaLocalDate()
+    val nowMillis = now.toEpochMilliseconds()
+    return loadWidgetSchedule("TodayWidget", selectedUsers, { TodayCourseStateGlance.empty(now, it) }) { users ->
+        val snapshot = loadSnapshot(users)
         if (snapshot.state == "loggedOut") {
-            emit(
-                TodayCourseStateGlance(
-                    timeTitle = timeTitle,
-                    date = now,
-                    currentWeek = 0,
-                    todayCourseList = emptyList(),
-                    isLoggedOut = true,
-                    nowMillis = nowMillis,
-                )
-            )
-            return@flow
+            return@loadWidgetSchedule TodayCourseStateGlance.empty(now, WidgetScheduleStatus.LoggedOut)
         }
-
-        val todayKey = now.toString()
-        val snapshotDay = snapshot.days.firstOrNull { it.date == todayKey }
-        val currentWeek = snapshotDay?.week ?: withContext(Dispatchers.Default) { WidgetRepo.calculateWeek() }
-        val items = snapshotDay?.items?.mapIndexed { index, item ->
+        val day = snapshot.days.firstOrNull { it.date == date.toString() }
+        if (snapshot.state != "ready" || day == null || nowMillis >= snapshot.validUntilMillis) {
+            Logger.w(tag = "TodayWidget") { "No valid widget snapshot for the current date" }
+            return@loadWidgetSchedule TodayCourseStateGlance.empty(now, WidgetScheduleStatus.PendingSync)
+        }
+        val items = day.items.mapIndexed { index, item ->
             CourseGlance(
                 courseId = index.toLong(),
                 courseName = item.title,
@@ -65,49 +74,18 @@ class TodayCourseDataStore : DataStore<TodayCourseStateGlance> {
                 endMillis = item.endMillis,
                 isThing = item.kind == "thing",
             )
-        } ?: withContext(Dispatchers.Default) {
-            WidgetRepo.getTodayList(currentWeek).mapIndexed { index, item ->
-                CourseGlance(
-                    courseId = index.toLong(),
-                    courseName = item.title,
-                    location = item.location,
-                    time = item.showTime.joinToString("–"),
-                    color = item.color,
-                    startMillis = item.startTime,
-                    endMillis = item.startTime + 90 * 60 * 1000L,
-                    isThing = false,
-                )
-            }
         }
-
-        emit(
-            TodayCourseStateGlance(
-                timeTitle = timeTitle,
-                date = now,
-                currentWeek = currentWeek,
-                todayCourseList = items,
-                isLoggedOut = false,
-                nowMillis = nowMillis,
-            )
-        )
+        TodayCourseStateGlance(date, day.week, items, WidgetScheduleStatus.Ready, nowMillis)
     }
-
-    override suspend fun updateData(transform: suspend (t: TodayCourseStateGlance) -> TodayCourseStateGlance): TodayCourseStateGlance =
-        dataFlow.value
 }
 
 data class TodayCourseStateGlance(
-    val timeTitle: String,
     val date: LocalDate,
     val currentWeek: Int,
     val todayCourseList: List<CourseGlance>,
-    val week: DayOfWeek = date.dayOfWeek,
-    val isLoggedOut: Boolean = false,
-    val nowMillis: Long = System.currentTimeMillis(),
+    val status: WidgetScheduleStatus,
+    val nowMillis: Long,
 ) {
-    val hasData: Boolean
-        get() = todayCourseList.isNotEmpty()
-
     val hasCourseToday: Boolean
         get() = todayCourseList.any { !it.isThing }
 
@@ -123,15 +101,23 @@ data class TodayCourseStateGlance(
             return "${date.monthValue}月${date.dayOfMonth}日 $weekName"
         }
 
+    val isLoggedOut: Boolean
+        get() = status == WidgetScheduleStatus.LoggedOut
+
     val weekBadgeText: String
-        get() = when {
-            currentWeek <= 0 -> "未开学"
-            currentWeek > 20 -> "已结课"
-            else -> "第${currentWeek}周"
-        }
+        get() = status.weekBadge(currentWeek)
+
+    val syncPrompt: String?
+        get() = status.syncPrompt
 
     companion object {
-        val EMPTY = TodayCourseStateGlance("数据加载中…", LocalDate.now(), 0, emptyList())
+        internal fun empty(now: Instant, status: WidgetScheduleStatus) = TodayCourseStateGlance(
+            date = now.asLocalDateTime().date.toJavaLocalDate(),
+            currentWeek = 0,
+            todayCourseList = emptyList(),
+            status = status,
+            nowMillis = now.toEpochMilliseconds(),
+        )
     }
 }
 

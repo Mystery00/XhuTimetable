@@ -16,6 +16,7 @@ import vip.mystery0.xhu.timetable.config.logger.installAndroidCrashHandler
 import vip.mystery0.xhu.timetable.config.mmkv.KermitMMKVLogger
 import vip.mystery0.xhu.timetable.config.store.GlobalCacheStore
 import vip.mystery0.xhu.timetable.module.moduleList
+import vip.mystery0.xhu.timetable.ui.widget.AndroidWidgetRefresher
 
 @SuppressLint("StaticFieldLeak")
 internal lateinit var context: Context
@@ -39,6 +40,7 @@ abstract class TimetableApplication : Application(), DefaultLifecycleObserver {
         }
         val root = context.filesDir.absolutePath + "/mmkv"
         MMKV.initialize(this, root, null, MMKVLogLevel.LevelWarning, KermitMMKVLogger())
+        AndroidWidgetRefresher.start(this)
         if (GlobalCacheStore.allowPrivacy) {
             initFeature()
         }
