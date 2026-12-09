@@ -201,9 +201,7 @@ export struct NoticeCard {
                   if (action.type === 'COPY') {
                     Image($rawfile('home_copy.svg')).width(16).height(16).fillColor($r('app.color.on_secondary_container'))
                   } else {
-                    Shape() {
-                      Path().commands('M19 4H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H5V8h14v10h-4v2h4c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM12 10l-4 4h3v6h2v-6h3z').fill($r('app.color.on_secondary_container'))
-                    }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(16).height(16)
+                    Image($rawfile('open_in_browser.svg')).width(16).height(16).fillColor($r('app.color.on_secondary_container'))
                   }
                   Text(action.type === 'COPY' ? '复制' : '访问').fontSize(14).fontColor($r('app.color.on_secondary_container'))
                 }

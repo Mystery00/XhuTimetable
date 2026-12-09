@@ -61,6 +61,7 @@ export struct FeatureIcon {
       } else if (this.name === 'notifications-active') {
         Shape() {
           Path().commands('M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z M18 15v-4a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v0.7A6 6 0 0 0 6 11v4l-2 2v1h16v-1z M4 4l1.4 1.4A9.7 9.7 0 0 0 2.5 12H0.5A12 12 0 0 1 4 4z M20 4a12 12 0 0 1 3.5 8h-2a9.7 9.7 0 0 0-2.9-6.6z').fill(this.tint)
+            .stroke(Color.Transparent)
         }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(22).height(22)
       } else if (this.name === 'info') {
         Circle().width(19).height(19).fill(Color.Transparent).stroke(this.tint).strokeWidth(1.8)

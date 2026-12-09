@@ -89,11 +89,7 @@ struct StartupPrivacyDialog {
         Column() {
           Column({ space: 10 }) {
             Stack() {
-              // Android Icons.Rounded.PrivacyTip 的 24 × 24 路径。
-              Shape() {
-                Path().commands('M4.19 4.47C3.47 4.79 3 5.51 3 6.3V11c0 5.55 3.84 10.74 9 12c5.16-1.26 9-6.45 9-12V6.3c0-.79-.47-1.51-1.19-1.83l-7-3.11c-.52-.23-1.11-.23-1.62 0Z M12 7a1 1 0 1 1 0 2a1 1 0 1 1 0-2Z M12 11a1 1 0 0 1 1 1v4a1 1 0 0 1-2 0v-4a1 1 0 0 1 1-1Z')
-                  .fill($r('app.color.primary'))
-              }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(24).height(24)
+              Image($rawfile('privacy_tip.svg')).width(24).height(24).fillColor($r('app.color.primary'))
             }.width(28).height(28).accessibilityLevel('no')
             Text('隐私政策提示').fontSize(24).lineHeight(30.72).fontWeight(600).fontColor($r('app.color.text_primary'))
           }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 24, right: 24, top: 24, bottom: 12 })

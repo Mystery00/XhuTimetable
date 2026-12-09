@@ -537,6 +537,7 @@ export struct FeatureList {
       if (icon.length > 0) {
         Shape() {
           Path().commands(icon).fill(highlighted() ? $r('app.color.primary') : $r('app.color.text_secondary'))
+            .stroke(Color.Transparent)
         }.viewPort({ x: '0px', y: '0px', width: '24px', height: '24px' }).width(20).height(20).accessibilityLevel('no')
       }
       Text(label).fontSize(14).lineHeight(20).fontColor($r('app.color.text_primary'))

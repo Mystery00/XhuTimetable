@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Adapted from AndroidX Icons.Rounded.PrivacyTip. Copyright 2025 The Android Open Source Project. SPDX-License-Identifier: Apache-2.0 -->
+  <path fill="#000" fill-rule="evenodd" d="
+    M 4.19 4.47 C 3.47 4.79 3 5.51 3 6.3 V 11
+    c 0 5.55 3.84 10.74 9 12 c 5.16 -1.26 9 -6.45 9 -12 V 6.3
+    c 0 -0.79 -0.47 -1.51 -1.19 -1.83 l -7 -3.11
+    c -0.52 -0.23 -1.11 -0.23 -1.62 0 Z
+    M 12 7 c 0.55 0 1 0.45 1 1 c 0 0.55 -0.45 1 -1 1
+    c -0.55 0 -1 -0.45 -1 -1 C 11 7.45 11.45 7 12 7 Z
+    M 12 11 c 0.55 0 1 0.45 1 1 v 4 c 0 0.55 -0.45 1 -1 1
+    c -0.55 0 -1 -0.45 -1 -1 v -4 C 11 11.45 11.45 11 12 11 Z"/>
+</svg>
