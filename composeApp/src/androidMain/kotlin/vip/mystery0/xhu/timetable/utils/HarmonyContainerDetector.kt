@@ -21,12 +21,12 @@ internal data class HarmonyEnvironment(
 )
 
 class HarmonyContainerResult internal constructor(
-    private val environment: HarmonyEnvironment,
+    internal val environment: HarmonyEnvironment,
     val matchedReasons: List<String>,
 ) {
     val isLikelyHarmonyContainer: Boolean get() = matchedReasons.isNotEmpty()
 
-    private val verdict get() = if (isLikelyHarmonyContainer) "疑似卓易通环境" else "未命中卓易通特征"
+    internal val verdict get() = if (isLikelyHarmonyContainer) "疑似卓易通环境" else "未命中卓易通特征"
     private val reasons get() = "原因：${matchedReasons.joinToString("；").ifEmpty { "无" }}"
 
     fun summary(): String = with(environment) {
@@ -41,11 +41,10 @@ class HarmonyContainerResult internal constructor(
         }
     }
 
-    fun report(): String = with(environment) {
+    fun report(): String = "$verdict\n$reasons\n\n${rawDetails()}"
+
+    internal fun rawDetails(): String = with(environment) {
         buildString {
-            appendLine(verdict)
-            appendLine(reasons)
-            appendLine()
             appendLine("[Build]")
             appendLine("MANUFACTURER=${manufacturer.shown()}")
             appendLine("BRAND=${brand.shown()}")

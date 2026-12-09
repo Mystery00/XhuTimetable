@@ -1,10 +1,23 @@
 package vip.mystery0.xhu.timetable.utils
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HarmonyContainerDetectorTest {
+    @Test
+    fun rawDetailsMatchTheCompleteReportWithoutRepeatingTheVerdict() {
+        val result = HarmonyContainerDetector.evaluate(HarmonyEnvironment(cgroup = "0::/anco/demo"))
+        val details = result.rawDetails()
+        assertEquals(
+            listOf("[Build]", "[安装来源]", "[系统属性]", "[/proc/self/cgroup]"),
+            details.lineSequence().filter { it.startsWith("[") }.toList(),
+        )
+        assertTrue(details.endsWith("0::/anco/demo"))
+        assertEquals("疑似卓易通环境\n原因：cgroup 包含 anco\n\n$details", result.report())
+    }
+
     @Test
     fun huaweiHeuristicRequiresMatchingVendorAndAtLeastApi34() {
         val cloud = HarmonyEnvironment(manufacturer = "HUAWEI", model = "SUP-AL91", sdk = 36)

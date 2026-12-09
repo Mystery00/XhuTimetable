@@ -2,28 +2,38 @@ package vip.mystery0.xhu.timetable.ui.screen
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -44,6 +54,7 @@ import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuDialogState
 import vip.mystery0.xhu.timetable.ui.component.dialog.rememberXhuDialogState
+import vip.mystery0.xhu.timetable.ui.component.preference.XhuSettingsMenuLink
 import vip.mystery0.xhu.timetable.utils.HarmonyContainerDetector
 import vip.mystery0.xhu.timetable.utils.HarmonyContainerResult
 import vip.mystery0.xhu.timetable.utils.HarmonyMigrationAction
@@ -142,24 +153,30 @@ internal fun HarmonyContainerDiagnostics() {
     val result = containerReport()
     val diagnostics = rememberXhuDialogState()
     val preview = rememberXhuDialogState()
-    Column(
-        Modifier.fillMaxWidth().clickable(onClick = diagnostics::show).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text("卓易通环境诊断", style = MaterialTheme.typography.titleMedium)
-        Text(result?.summary() ?: "正在读取本机环境…", style = MaterialTheme.typography.bodyMedium)
-    }
+    XhuSettingsMenuLink(
+        title = { Text("卓易通环境诊断") },
+        subtitle = {
+            val status = when {
+                result == null -> "正在检测运行环境…"
+                result.isLikelyHarmonyContainer -> "疑似卓易通环境（命中 ${result.matchedReasons.size} 项）· 点击查看详情"
+                else -> "未命中卓易通特征 · 点击查看详情"
+            }
+            Text(status, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        onClick = diagnostics::show,
+    )
     if (diagnostics.visible && !preview.visible) {
         val enabled by switchUpdates.collectAsState(initial = migrationSwitch.isEnabled())
         val rawUri by targetUpdates.collectAsState(initial = migrationTarget.getValue())
         val saved by HarmonyMigrationPromptStore.state.collectAsState()
+        val effectiveUri = HarmonyMigrationPromptPolicy.storeUri(rawUri)
         LaunchedEffect(Unit) { HarmonyMigrationPromptStore.load() }
         val report = buildString {
             appendLine(result?.report() ?: "正在读取本机环境…")
             appendLine("\n[FeatureHub]")
             appendLine("${migrationSwitch.key}=$enabled")
             appendLine("${migrationTarget.key}=$rawUri")
-            appendLine("生效地址=${HarmonyMigrationPromptPolicy.storeUri(rawUri)}")
+            appendLine("生效地址=$effectiveUri")
             appendLine("\n[自动引导频控]")
             val state = saved
             if (state == null) append("读取中…") else {
@@ -176,16 +193,96 @@ internal fun HarmonyContainerDiagnostics() {
                 showShortToast(if (copied) "已复制完整诊断信息" else "复制失败")
             }, showDivider = true,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(report, style = MaterialTheme.typography.bodySmall)
-                FilledTonalButton(onClick = preview::show) { Text("预览引导弹窗") }
-                OutlinedButton(onClick = { openAppGallery(context, diagnostic = true) }) { Text("测试 store:// 跳转") }
-                OutlinedButton(enabled = saved != null, onClick = {
-                    HarmonyMigrationPromptStore.reset()
-                    showShortToast("已重置引导状态；下次冷启动重新计数")
-                }) { Text("重置引导状态") }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DiagnosticCard("环境判定") {
+                    if (result == null) {
+                        Text("正在检测运行环境…")
+                    } else {
+                        Text(
+                            result.verdict, style = MaterialTheme.typography.titleMedium,
+                            color = if (result.isLikelyHarmonyContainer) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        result.matchedReasons.forEach { reason ->
+                            Text("• $reason", style = MaterialTheme.typography.bodySmall)
+                        }
+                        with(result.environment) {
+                            DiagnosticValue("厂商", manufacturer)
+                            DiagnosticValue("型号", model)
+                            DiagnosticValue("Android 版本", release)
+                            DiagnosticValue("API", sdk?.toString())
+                        }
+                    }
+                }
+                DiagnosticCard("远程配置与频控") {
+                    DiagnosticValue("FeatureHub 开关", if (enabled) "开启" else "关闭")
+                    DiagnosticValue("生效 URI", effectiveUri)
+                    val state = saved
+                    if (state == null) {
+                        Text("正在读取引导状态…", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        DiagnosticValue("launchCount", state.launchCount.toString())
+                        DiagnosticValue("shownCount", state.shownCount.toString())
+                        DiagnosticValue("lastAction", state.lastAction)
+                        DiagnosticValue("neverAsk", if (state.neverAsk) "是" else "否")
+                    }
+                }
+                DiagnosticCard("原始探测详情") {
+                    var expanded by rememberSaveable { mutableStateOf(false) }
+                    TextButton(onClick = { expanded = !expanded }, enabled = result != null) {
+                        Text(if (expanded) "收起原始字段" else "展开原始字段")
+                    }
+                    if (expanded && result != null) {
+                        Text(result.rawDetails(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
+                FilledTonalButton(onClick = preview::show, modifier = Modifier.fillMaxWidth()) { Text("预览引导弹窗") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    OutlinedButton(
+                        onClick = { openAppGallery(context, diagnostic = true) },
+                        modifier = Modifier.weight(1f), contentPadding = padding,
+                    ) { Text("测试 store:// 跳转", textAlign = TextAlign.Center) }
+                    OutlinedButton(
+                        enabled = saved != null,
+                        onClick = {
+                            HarmonyMigrationPromptStore.reset()
+                            showShortToast("已重置引导状态；下次冷启动重新计数")
+                        },
+                        modifier = Modifier.weight(1f), contentPadding = padding,
+                    ) { Text("重置引导状态", textAlign = TextAlign.Center) }
+                }
             }
         }
     }
     HarmonyMigrationDialog(preview, onAction = {})
+}
+
+@Composable
+private fun DiagnosticCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticValue(label: String, value: String?) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value?.takeIf { it.isNotBlank() } ?: "未获取", modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End,
+        )
+    }
 }
