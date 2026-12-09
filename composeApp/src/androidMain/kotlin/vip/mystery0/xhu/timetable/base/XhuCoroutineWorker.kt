@@ -75,7 +75,7 @@ class SettableFuture<V> internal constructor() : AbstractFuture<V>() {
     }
 }
 
-inline fun <reified W : XhuCoroutineWorker> WorkManager.startUniqueWork(inputData: Data) {
+inline fun <reified W : XhuCoroutineWorker> WorkManager.startUniqueWork(inputData: Data) =
     enqueueUniqueWork(
         W::class.java.name,
         ExistingWorkPolicy.REPLACE,
@@ -83,7 +83,6 @@ inline fun <reified W : XhuCoroutineWorker> WorkManager.startUniqueWork(inputDat
             .setInputData(inputData)
             .build()
     )
-}
 
 sealed class CoroutineWorkerException(override val message: String?) : RuntimeException(message)
 

@@ -8,14 +8,17 @@ import android.provider.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import kotlinx.datetime.LocalTime
@@ -28,6 +31,9 @@ import vip.mystery0.xhu.timetable.config.store.ConfigStore
 import vip.mystery0.xhu.timetable.config.store.GlobalCacheStore
 import vip.mystery0.xhu.timetable.config.toast.showShortToast
 import vip.mystery0.xhu.timetable.context
+import vip.mystery0.xhu.timetable.enableUpdateCheck
+import vip.mystery0.xhu.timetable.model.response.ClientVersion
+import vip.mystery0.xhu.timetable.repository.StartRepo
 import vip.mystery0.xhu.timetable.model.entity.VersionChannel
 import vip.mystery0.xhu.timetable.ui.component.ShowUpdateDialog
 import vip.mystery0.xhu.timetable.ui.component.dialog.XhuSingleSelectDialog
@@ -43,6 +49,7 @@ import vip.mystery0.xhu.timetable.utils.asLocalDateTime
 import vip.mystery0.xhu.timetable.utils.chinaDateTime
 import vip.mystery0.xhu.timetable.utils.formatFileSize
 import vip.mystery0.xhu.timetable.utils.timeFormatter
+import vip.mystery0.xhu.timetable.viewmodel.CheckUpdateVewModel
 import vip.mystery0.xhu.timetable.viewmodel.PlatformSettingsViewModel
 
 @SuppressLint("BatteryLife")
@@ -53,10 +60,6 @@ actual fun NotifySettings() {
     val notifyTime by viewModel.notifyTimeData.collectAsState()
     val scope = rememberCoroutineScope()
     val notifyTimeDialog = rememberXhuDialogState()
-
-    LaunchedEffect(Unit) {
-        viewModel.init()
-    }
 
     XhuSettingsGroup(title = { Text("通知提醒") }) {
         ConfigSettingsCheckbox(
@@ -154,25 +157,32 @@ private fun isIgnoringBatteryOptimizations(): Boolean {
 }
 
 @Composable
+private fun UpdateCheckLink(viewModel: PlatformSettingsViewModel, forceBeta: Boolean) {
+    val status by viewModel.updates.status.collectAsState()
+    XhuSettingsMenuLink(
+        enabled = !status.checking,
+        icon = {
+            if (status.checking) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(painter = XhuIcons.checkUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
+        },
+        title = { Text(if (forceBeta) "直接检查测试版更新" else "检查更新") },
+        subtitle = status.hint?.takeIf { status.checking || status.forceBeta == forceBeta }?.let { hint -> { Text(hint) } },
+        onClick = { viewModel.checkUpdate(forceBeta) },
+    )
+}
+
+@Composable
 actual fun UpdateSettings() {
+    if (!enableUpdateCheck) return
     val viewModel = koinViewModel<PlatformSettingsViewModel>()
-    val versionChannel by viewModel.versionChannel.collectAsState()
+    val versionChannel by viewModel.updates.channel.collectAsState()
+    val status by viewModel.updates.status.collectAsState()
     val channelDialog = rememberXhuDialogState()
 
-    XhuSettingsMenuLink(
-        icon = {
-            Icon(
-                painter = XhuIcons.checkUpdate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        title = { Text("检查更新") },
-        onClick = {
-            viewModel.checkUpdate(false)
-            showShortToast("正在检查更新…")
-        }
-    )
+    UpdateCheckLink(viewModel, forceBeta = false)
     XhuSettingsMenuLink(
         icon = {
             Icon(
@@ -182,7 +192,8 @@ actual fun UpdateSettings() {
             )
         },
         title = { Text("版本更新渠道") },
-        subtitle = { Text("当前：${versionChannel.title}（更改后重启生效）") },
+        subtitle = { Text(versionChannel?.let { "当前：${it.title}" } ?: "正在读取渠道…") },
+        enabled = versionChannel != null && !status.checking,
         onClick = { channelDialog.show() }
     )
 
@@ -191,6 +202,7 @@ actual fun UpdateSettings() {
         state = channelDialog,
         title = "修改更新渠道",
         options = list,
+        withConfirmButton = true,
         selectedIndex = list.indexOf(versionChannel).coerceAtLeast(0),
         itemLabel = { it.title },
         onSelect = { _, select -> viewModel.updateVersionChannel(select) },
@@ -201,22 +213,26 @@ actual fun UpdateSettings() {
 @Composable
 actual fun DeveloperSettings() {
     HarmonyContainerDiagnostics()
-    val viewModel = koinViewModel<PlatformSettingsViewModel>()
+    if (enableUpdateCheck) DeveloperUpdateSettings()
     XhuSettingsMenuLink(
-        icon = {
-            Icon(
-                painter = XhuIcons.checkUpdate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+        title = { Text("NotifyWork 上一次执行时间") },
+        subtitle = {
+            Text(
+                GlobalCacheStore.notifyWorkLastExecuteTime.asLocalDateTime()
+                    .format(chinaDateTime)
             )
         },
-        title = { Text("直接检查测试版更新") },
-        onClick = {
-            viewModel.checkUpdate(true)
-            showShortToast("检查更新完成")
-        }
+        onClick = {}
     )
-    val version by viewModel.version.collectAsState()
+}
+
+@Composable
+private fun DeveloperUpdateSettings() {
+    val viewModel = koinViewModel<PlatformSettingsViewModel>()
+    UpdateCheckLink(viewModel, forceBeta = true)
+    val downloads = koinViewModel<CheckUpdateVewModel>()
+    val latest by StartRepo.version.collectAsState(initial = StartRepo.version.replayCache.lastOrNull())
+    val version = latest?.takeUnless { it == ClientVersion.EMPTY }
     XhuSettingsMenuLink(
         title = { Text("新版本信息") },
         subtitle = { Text(version?.toString() ?: "无版本") },
@@ -230,24 +246,14 @@ actual fun DeveloperSettings() {
         title = { Text("测试下载最新安装包") },
         subtitle = { Text(version?.apkSize?.formatFileSize() ?: "无版本") },
         onClick = {
-            if (version != null) viewModel.downloadApk()
+            version?.let { downloads.download(it, patch = false) }
         },
     )
     XhuSettingsMenuLink(
         title = { Text("测试下载最新增量包") },
         subtitle = { Text(version?.patchSize?.formatFileSize() ?: "无版本") },
         onClick = {
-            if (version != null) viewModel.downloadPatch()
+            version?.let { downloads.download(it, patch = true) }
         },
-    )
-    XhuSettingsMenuLink(
-        title = { Text("NotifyWork 上一次执行时间") },
-        subtitle = {
-            Text(
-                GlobalCacheStore.notifyWorkLastExecuteTime.asLocalDateTime()
-                    .format(chinaDateTime)
-            )
-        },
-        onClick = {}
     )
 }

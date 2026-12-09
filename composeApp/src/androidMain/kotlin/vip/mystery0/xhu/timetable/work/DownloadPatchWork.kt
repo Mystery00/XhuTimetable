@@ -90,11 +90,11 @@ class DownloadPatchWork(private val appContext: Context, workerParams: WorkerPar
         getDownloadUrl(versionName).notify()
 
         //获取下载地址
-        updateStatus(status = "正在获取下载地址...", patch = true, progress = 0, indeterminate = true)
+        updateStatus(versionId, status = "正在获取下载地址...", patch = true, progress = 0, indeterminate = true)
         val versionUrl = StartRepo.getVersionUrl(versionId)
 
         Log.i(TAG, "save patch to ${file.absolutePath()}")
-        updateStatus(status = "开始下载增量包...", patch = true, progress = 0, indeterminate = true)
+        updateStatus(versionId, status = "开始下载增量包...", patch = true, progress = 0, indeterminate = true)
         withContext(Dispatchers.IO) {
             fileClient.downloadFileTo(
                 saveFile = file,
@@ -114,6 +114,7 @@ class DownloadPatchWork(private val appContext: Context, workerParams: WorkerPar
                         "已下载 ${progress.received.formatFileSize()}"
                     }
                     val state = DownloadUpdateState(
+                        versionId = versionId,
                         downloading = true,
                         indeterminate = total <= 0L,
                         downloaded = progress.received,
@@ -126,19 +127,19 @@ class DownloadPatchWork(private val appContext: Context, workerParams: WorkerPar
                 }
             )
         }
-        updateStatus(status = "正在校验增量包...", patch = true, progress = 100, indeterminate = true)
+        updateStatus(versionId, status = "正在校验增量包...", patch = true, progress = 100, indeterminate = true)
         md5Checking().notify()
         //检查md5
         val md5 = withContext(Dispatchers.Default) {
             file.md5()
         }
-        updateStatus(status = "文件处理中...", patch = true, progress = 100, indeterminate = true)
+        updateStatus(versionId, status = "文件处理中...", patch = true, progress = 100, indeterminate = true)
         if (!md5.equals(versionUrl.patchMd5, ignoreCase = true)) {
             throw DownloadError.MD5CheckFailed()
         }
         //md5校验通过，合并安装包
         patching().notify()
-        updateStatus(status = "正在合并安装包...", patch = true, progress = 100, indeterminate = true)
+        updateStatus(versionId, status = "正在合并安装包...", patch = true, progress = 100, indeterminate = true)
         val apkFile = withContext(Dispatchers.IO) {
             val apkDir = PlatformFile(externalCacheDownloadDir, "apk")
             if (!apkDir.exists()) {
@@ -170,6 +171,7 @@ class DownloadPatchWork(private val appContext: Context, workerParams: WorkerPar
         )
         installIntent.setDataAndType(uri, "application/vnd.android.package-archive")
         updateStatus(
+            versionId = versionId,
             status = "合并完成，正在启动安装...",
             patch = true,
             progress = 100,
@@ -192,6 +194,7 @@ class DownloadPatchWork(private val appContext: Context, workerParams: WorkerPar
             }
         }
         updateStatus(
+            versionId = inputData.getString(ARG_VERSION_ID)?.toLongOrNull(),
             status = statusText,
             patch = true,
             progress = 0,

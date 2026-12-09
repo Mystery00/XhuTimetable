@@ -2,11 +2,12 @@ package vip.mystery0.xhu.timetable.repository
 
 import co.touchlab.kermit.Logger
 import io.ktor.client.call.body
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.CoroutineScope
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
@@ -16,7 +17,6 @@ import vip.mystery0.xhu.timetable.api.CommonApi
 import vip.mystery0.xhu.timetable.api.MenuApi
 import vip.mystery0.xhu.timetable.base.BaseDataRepo
 import vip.mystery0.xhu.timetable.config.Customisable
-import vip.mystery0.xhu.timetable.config.coroutine.safeLaunch
 import vip.mystery0.xhu.timetable.config.coroutine.safeWithContext
 import vip.mystery0.xhu.timetable.config.store.GlobalCacheStore
 import vip.mystery0.xhu.timetable.config.store.MenuStore
@@ -33,15 +33,57 @@ import vip.mystery0.xhu.timetable.model.response.ClientVersion
 import vip.mystery0.xhu.timetable.model.response.SponsorResponse
 import vip.mystery0.xhu.timetable.model.response.TeamMemberResponse
 import vip.mystery0.xhu.timetable.model.response.VersionUrl
+import vip.mystery0.xhu.timetable.module.desc
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
+private val logger = Logger.withTag("StartRepo")
+
+sealed interface CheckVersionResult {
+    data class Found(val version: ClientVersion) : CheckVersionResult
+    data object UpToDate : CheckVersionResult
+    data object Offline : CheckVersionResult
+    data object Disabled : CheckVersionResult
+    data class Failed(val message: String) : CheckVersionResult
+}
+
+private fun ClientVersion.isIgnored(ignoredVersions: Set<String>) =
+    "$versionName-$versionCode" in ignoredVersions
+
+internal suspend fun checkForVersion(
+    enabled: Boolean,
+    isOnline: () -> Boolean,
+    bypassIgnore: Boolean,
+    request: suspend () -> HttpResponse,
+    ignoredVersions: suspend () -> Set<String>,
+    publish: suspend (ClientVersion) -> Unit,
+): CheckVersionResult {
+    if (!enabled) return CheckVersionResult.Disabled
+    return try {
+        if (!isOnline()) return CheckVersionResult.Offline
+        val response = request()
+        logger.d("Version check HTTP status: ${response.status}")
+        check(response.status.isSuccess()) { "服务器返回 HTTP ${response.status.value}" }
+        val version = if (response.status == HttpStatusCode.NoContent) null else response.body<ClientVersion>()
+        if (version == null || (!bypassIgnore && version.isIgnored(ignoredVersions()))) {
+            publish(ClientVersion.EMPTY)
+            CheckVersionResult.UpToDate
+        } else {
+            publish(version)
+            CheckVersionResult.Found(version)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.w(e) { "Version check failed" }
+        CheckVersionResult.Failed(e.desc())
+    }
+}
+
 object StartRepo : BaseDataRepo {
-    private val logger = Logger.withTag("StartRepo")
     private val commonApi: CommonApi by inject()
     private val menuApi: MenuApi by inject()
-    private val repoScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     val version = MutableSharedFlow<ClientVersion>(
         replay = 1,
@@ -103,13 +145,7 @@ object StartRepo : BaseDataRepo {
             if (!enableUpdateCheck) {
                 return@let null
             }
-            val ignoreList = getCacheStore { ignoreVersionList }
-            val versionString = "${version.versionName}-${version.versionCode}"
-            if (!ignoreList.contains(versionString)) {
-                version
-            } else {
-                null
-            }
+            version.takeUnless { it.isIgnored(getCacheStore { ignoreVersionList }) }
         }
         version.emit(newVersion ?: ClientVersion.EMPTY)
 
@@ -128,40 +164,25 @@ object StartRepo : BaseDataRepo {
         MenuStore.updateList(menuList.map { it.toMenu() })
     }
 
-    private fun localInit() {
+    private suspend fun localInit() {
         logger.i("Initializing with local data due to network issue or timeout.")
-        repoScope.safeLaunch {
-            version.emit(ClientVersion.EMPTY)
-        }
+        version.emit(ClientVersion.EMPTY)
     }
 
-    suspend fun checkVersion(forceBeta: Boolean) {
-        if (!isOnline) {
-            return
-        }
-        if (!enableUpdateCheck) {
-            return
-        }
-        val versionChannel = getConfigStore { versionChannel }
-        val alwaysShowNewVersion = getCacheStore { alwaysShowNewVersion }
-        val versionResp = commonApi.checkVersion(
-            if (forceBeta) true else versionChannel.isBeta(),
-            alwaysShowNewVersion,
+    suspend fun checkVersion(forceBeta: Boolean, bypassIgnore: Boolean = true): CheckVersionResult =
+        checkForVersion(
+            enabled = enableUpdateCheck,
+            isOnline = { isOnline },
+            bypassIgnore = bypassIgnore,
+            request = {
+                commonApi.checkVersion(
+                    checkBeta = forceBeta || getConfigStore { versionChannel.isBeta() },
+                    alwaysShowVersion = getCacheStore { alwaysShowNewVersion },
+                )
+            },
+            ignoredVersions = { getCacheStore { ignoreVersionList } },
+            publish = version::emit,
         )
-        logger.d("checkVersion: ${versionResp.status}")
-        if (versionResp.status == HttpStatusCode.NoContent) {
-            return this.version.emit(ClientVersion.EMPTY)
-        }
-        val version = versionResp.body<ClientVersion>()
-        logger.d("checkVersion: $version")
-        val ignoreList = getCacheStore { ignoreVersionList }
-        val versionString = "${version.versionName}-${version.versionCode}"
-        if (!ignoreList.contains(versionString)) {
-            this.version.emit(version)
-        } else {
-            this.version.emit(ClientVersion.EMPTY)
-        }
-    }
 
     suspend fun getVersionUrl(versionId: Long): VersionUrl =
         withContext(Dispatchers.IO) {

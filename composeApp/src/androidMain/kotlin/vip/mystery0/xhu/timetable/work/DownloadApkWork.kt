@@ -92,11 +92,11 @@ class DownloadApkWork(private val appContext: Context, workerParams: WorkerParam
         getDownloadUrl(versionName).notify()
 
         //获取下载地址
-        updateStatus(status = "正在获取下载地址...", patch = false, progress = 0, indeterminate = true)
+        updateStatus(versionId, status = "正在获取下载地址...", patch = false, progress = 0, indeterminate = true)
         val versionUrl = StartRepo.getVersionUrl(versionId)
 
         Log.i(TAG, "save apk to ${file.absolutePath()}")
-        updateStatus(status = "开始下载安装包...", patch = false, progress = 0, indeterminate = true)
+        updateStatus(versionId, status = "开始下载安装包...", patch = false, progress = 0, indeterminate = true)
         withContext(Dispatchers.IO) {
             fileClient.downloadFileTo(
                 saveFile = file,
@@ -116,6 +116,7 @@ class DownloadApkWork(private val appContext: Context, workerParams: WorkerParam
                         "已下载 ${progress.received.formatFileSize()}"
                     }
                     val state = DownloadUpdateState(
+                        versionId = versionId,
                         downloading = true,
                         indeterminate = total <= 0L,
                         downloaded = progress.received,
@@ -128,13 +129,13 @@ class DownloadApkWork(private val appContext: Context, workerParams: WorkerParam
                 }
             )
         }
-        updateStatus(status = "正在校验安装包...", patch = false, progress = 100, indeterminate = true)
+        updateStatus(versionId, status = "正在校验安装包...", patch = false, progress = 100, indeterminate = true)
         md5Checking().notify()
         //检查md5
         val md5 = withContext(Dispatchers.Default) {
             file.md5()
         }
-        updateStatus(status = "文件处理中...", patch = false, progress = 100, indeterminate = true)
+        updateStatus(versionId, status = "文件处理中...", patch = false, progress = 100, indeterminate = true)
         if (versionCheckMd5 && !md5.equals(versionUrl.apkMd5, ignoreCase = true)) {
             throw DownloadError.MD5CheckFailed()
         }
@@ -149,6 +150,7 @@ class DownloadApkWork(private val appContext: Context, workerParams: WorkerParam
         )
         installIntent.setDataAndType(uri, "application/vnd.android.package-archive")
         updateStatus(
+            versionId = versionId,
             status = "下载完成，正在启动安装...",
             patch = false,
             progress = 100,
@@ -170,6 +172,7 @@ class DownloadApkWork(private val appContext: Context, workerParams: WorkerParam
             }
         }
         updateStatus(
+            versionId = inputData.getString(ARG_VERSION_ID)?.toLongOrNull(),
             status = statusText,
             patch = false,
             progress = 0,
