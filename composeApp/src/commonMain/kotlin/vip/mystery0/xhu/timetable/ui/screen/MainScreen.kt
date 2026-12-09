@@ -54,10 +54,12 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.jetbrains.compose.resources.DrawableResource
 import org.koin.compose.viewmodel.koinViewModel
+import vip.mystery0.xhu.timetable.Platform
 import vip.mystery0.xhu.timetable.base.HandleErrorMessage
 import vip.mystery0.xhu.timetable.config.store.EventBus
 import vip.mystery0.xhu.timetable.config.trackEvent
 import vip.mystery0.xhu.timetable.model.event.EventType
+import vip.mystery0.xhu.timetable.platform
 import vip.mystery0.xhu.timetable.ui.component.FLOATING_BOTTOM_BAR_CONTENT_INSET
 import vip.mystery0.xhu.timetable.ui.component.FloatingBlurBottomBar
 import vip.mystery0.xhu.timetable.ui.component.LocalMainBottomBarInset
@@ -78,6 +80,9 @@ import vip.mystery0.xhu.timetable.ui.theme.isDarkMode
 import vip.mystery0.xhu.timetable.ui.theme.stateOf
 import vip.mystery0.xhu.timetable.viewmodel.MainViewModel
 import vip.mystery0.xhu.timetable.viewmodel.PagerProfileViewModel
+
+@Composable
+internal expect fun HarmonyMigrationPreviewButton()
 
 @Composable
 fun MainScreen() {
@@ -185,6 +190,12 @@ fun MainScreen() {
                                 label = "mainTopBarTitle",
                             ) { tab ->
                                 tab.titleBar?.invoke()
+                            }
+                        },
+                        navigationIcon = {
+                            // TODO: 实测完成后移除临时入口并接入正式触发时机
+                            if (currentTab == Tab.TODAY && platform() == Platform.ANDROID) {
+                                HarmonyMigrationPreviewButton()
                             }
                         },
                         actions = {

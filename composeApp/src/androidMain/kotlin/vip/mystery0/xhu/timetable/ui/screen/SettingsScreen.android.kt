@@ -200,6 +200,7 @@ actual fun UpdateSettings() {
 
 @Composable
 actual fun DeveloperSettings() {
+    HarmonyContainerDiagnostics()
     val viewModel = koinViewModel<PlatformSettingsViewModel>()
     XhuSettingsMenuLink(
         icon = {
